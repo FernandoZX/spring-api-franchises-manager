@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: franchise-manager
+  config:
+    # Carga las variables de .env al ejecutar en local; en la nube se usan variables de entorno
+    import: optional:file:.env[.properties]
+  mongodb:
+    # Las credenciales van dentro de la URI
+    uri: ${MONGODB_URI}
+    database: ${MONGODB_DATABASE:franchise_manager}
