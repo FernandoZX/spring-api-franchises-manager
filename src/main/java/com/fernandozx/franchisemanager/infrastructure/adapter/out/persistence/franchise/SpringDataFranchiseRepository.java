@@ -7,6 +7,7 @@ import reactor.core.publisher.Mono;
 
 import java.util.UUID;
 
+/** Repositorio reactivo de Spring Data sobre la colección {@code franchises}; lo usa solo el adaptador. */
 public interface SpringDataFranchiseRepository extends ReactiveMongoRepository<FranchiseDocument, UUID> {
 
 

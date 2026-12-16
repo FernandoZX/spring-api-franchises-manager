@@ -8,6 +8,7 @@ import com.fernandozx.franchisemanager.application.service.TopStockProductServic
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+/** Registra {@code ProductService} y {@code TopStockProductService} como beans (la capa de aplicación no depende de Spring). */
 @Configuration
 public class ProductConfig {
 

@@ -31,6 +31,7 @@ public class BranchController {
     private final ListBranchUseCase listBranchUseCase;
     private final BranchRestMapper branchRestMapper;
 
+    /** Agrega una sucursal a la franquicia. Responde {@code 201}; {@code 404} si la franquicia no existe. */
     @PostMapping("/franchises/{franchiseId}/branches")
     @ResponseStatus(HttpStatus.CREATED)
     public Mono<BranchResponse> create(@PathVariable UUID franchiseId,
@@ -39,6 +40,7 @@ public class BranchController {
                 .map(branchRestMapper::toResponse);
     }
 
+    /** Lista una página de las sucursales de la franquicia, por nombre. {@code 404} si la franquicia no existe. */
     @GetMapping("/franchises/{franchiseId}/branches")
     public Flux<BranchResponse> listByFranchise(@PathVariable UUID franchiseId,
                                                 @RequestParam(defaultValue = "0") @Min(value = 0, message = "page cannot be negative") int page,
@@ -48,18 +50,21 @@ public class BranchController {
                 .map(branchRestMapper::toResponse);
     }
 
+    /** Elimina la sucursal exigiendo que sea de esa franquicia. {@code 404} si no coincide; {@code 409} si tiene productos. */
     @DeleteMapping("/franchises/{franchiseId}/branches/{branchId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public Mono<Void> deleteFromFranchise(@PathVariable UUID franchiseId, @PathVariable UUID branchId) {
         return deleteBranchUseCase.deleteBranchFromFranchise(franchiseId, branchId);
     }
 
+    /** Obtiene una sucursal por id. {@code 404} si no existe. */
     @GetMapping("/branches/{id}")
     public Mono<BranchResponse> get(@PathVariable UUID id) {
         return getBranchUseCase.getBranch(id)
                 .map(branchRestMapper::toResponse);
     }
 
+    /** Cambia el nombre de la sucursal. {@code 404} si no existe. */
     @PutMapping("/branches/{id}")
     public Mono<BranchResponse> update(@PathVariable UUID id,
                                        @Valid @RequestBody BranchRequest request) {
@@ -67,6 +72,7 @@ public class BranchController {
                 .map(branchRestMapper::toResponse);
     }
 
+    /** Elimina una sucursal por id. Responde {@code 204}; {@code 404} si no existe; {@code 409} si tiene productos. */
     @DeleteMapping("/branches/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public Mono<Void> delete(@PathVariable UUID id) {

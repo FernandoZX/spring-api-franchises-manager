@@ -13,8 +13,9 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import java.util.List;
 
 /**
- * Creates the products collection: { _id: UUID (binData), name: String, stock: Int >= 0 }.
- * Not transactional because it only performs schema (DDL) operations.
+ * Crea la colección {@code products}: { _id: UUID (binData), name: String, stock: Int >= 0 }. La
+ * migración _0004 la amplía después con la referencia {@code branchId}. No es transaccional porque
+ * solo hace operaciones de esquema (DDL).
  */
 @TargetSystem(id = TargetSystems.MONGODB_TARGET_SYSTEM)
 @Change(id = "create-products-collection", author = "fernandozx", transactional = false)
@@ -22,6 +23,7 @@ public class _0003__CreateProductsCollection {
 
     private static final String COLLECTION = "products";
 
+    /** Crea la colección con su validador de esquema (el stock debe ser un entero mayor o igual a 0). */
     @Apply
     public void apply(MongoTemplate mongoTemplate) {
         Document schema = new Document("bsonType", "object")
@@ -36,6 +38,7 @@ public class _0003__CreateProductsCollection {
                         .validator(new Document("$jsonSchema", schema))));
     }
 
+    /** Elimina la colección. */
     @Rollback
     public void rollback(MongoTemplate mongoTemplate) {
         mongoTemplate.dropCollection(COLLECTION);

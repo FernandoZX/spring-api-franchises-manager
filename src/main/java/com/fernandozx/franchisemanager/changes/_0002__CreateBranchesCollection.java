@@ -13,8 +13,9 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import java.util.List;
 
 /**
- * Creates the branches collection: { _id: UUID (binData), name: String }.
- * Not transactional because it only performs schema (DDL) operations.
+ * Crea la colección {@code branches}: { _id: UUID (binData), name: String }. La migración _0004 la
+ * amplía después con la referencia {@code franchiseId}. No es transaccional porque solo hace
+ * operaciones de esquema (DDL).
  */
 @TargetSystem(id = TargetSystems.MONGODB_TARGET_SYSTEM)
 @Change(id = "create-branches-collection", author = "fernandozx", transactional = false)
@@ -22,6 +23,7 @@ public class _0002__CreateBranchesCollection {
 
     private static final String COLLECTION = "branches";
 
+    /** Crea la colección con su validador de esquema. */
     @Apply
     public void apply(MongoTemplate mongoTemplate) {
         Document schema = new Document("bsonType", "object")
@@ -35,6 +37,7 @@ public class _0002__CreateBranchesCollection {
                         .validator(new Document("$jsonSchema", schema))));
     }
 
+    /** Elimina la colección. */
     @Rollback
     public void rollback(MongoTemplate mongoTemplate) {
         mongoTemplate.dropCollection(COLLECTION);

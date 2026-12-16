@@ -30,6 +30,7 @@ import java.util.List;
 @ConditionalOnProperty(prefix = "app.seed", name = "enabled", havingValue = "true")
 public class FranchiseSeeder {
 
+    /** Nombres de las franquicias de prueba; el orden fija su posición en {@link SeedData#stockFor}. */
     static final List<String> FRANCHISE_NAMES = List.of(
             "Burger Planet",
             "Pizza Nostra",
@@ -52,6 +53,7 @@ public class FranchiseSeeder {
 
     private final CreateFranchiseUseCase createFranchiseUseCase;
 
+    /** Siembra las franquicias al arrancar y registra cuántas creó y cuántas ya existían. */
     @EventListener(ApplicationReadyEvent.class)
     @Order(1)
     public void onApplicationReady() {
@@ -61,12 +63,14 @@ public class FranchiseSeeder {
                 created, FRANCHISE_NAMES.size() - created);
     }
 
+    /** @return cuántas franquicias se crearon; las que ya existían no cuentan */
     Mono<Long> seed() {
         return Flux.fromIterable(FRANCHISE_NAMES)
                 .concatMap(this::createIfAbsent)
                 .reduce(0L, Long::sum);
     }
 
+    /** Crea la franquicia; si el nombre ya existe emite 0 en lugar de fallar. */
     private Mono<Long> createIfAbsent(String name) {
         Franchise franchise = Franchise.builder()
                 .name(name)

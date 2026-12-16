@@ -4,6 +4,7 @@ import com.fernandozx.franchisemanager.domain.model.Product;
 import com.fernandozx.franchisemanager.infrastructure.adapter.out.mapper.PersistenceMapper;
 import org.springframework.stereotype.Component;
 
+/** Convierte entre {@code Product} y {@code ProductDocument}. */
 @Component
 public class ProductPersistenceMapper implements PersistenceMapper<Product, ProductDocument> {
 

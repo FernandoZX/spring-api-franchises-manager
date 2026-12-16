@@ -19,10 +19,22 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+/**
+ * Traduce las excepciones a respuestas HTTP en formato {@code ProblemDetail} (RFC 7807), de modo que
+ * los controladores no tienen que capturar errores.
+ *
+ * <ul>
+ *   <li>{@code 404}: recurso inexistente o que no pertenece al padre indicado en la ruta.</li>
+ *   <li>{@code 409}: nombre duplicado o borrado de un recurso que aún tiene hijos.</li>
+ *   <li>{@code 400}: validación fallida o petición mal formada.</li>
+ *   <li>{@code 500}: cualquier error no previsto (el detalle solo va al log).</li>
+ * </ul>
+ */
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    /** {@code 404}: no existe el recurso, o existe pero no es del padre de la ruta. */
     @ExceptionHandler({
             FranchiseNotFoundException.class,
             BranchNotFoundException.class,
@@ -33,11 +45,13 @@ public class GlobalExceptionHandler {
         return problem(HttpStatus.NOT_FOUND, "Resource not found", ex.getMessage());
     }
 
+    /** {@code 409}: no se puede borrar porque el recurso todavía tiene hijos. */
     @ExceptionHandler(ResourceHasDependentsException.class)
     public ProblemDetail handleHasDependents(ResourceHasDependentsException ex) {
         return problem(HttpStatus.CONFLICT, "Resource has dependents", ex.getMessage());
     }
 
+    /** {@code 400}: falló la validación del cuerpo; {@code errors} trae el mensaje de cada campo. */
     @ExceptionHandler(WebExchangeBindException.class)
     public ProblemDetail handleValidation(WebExchangeBindException ex) {
         Map<String, String> errors = new LinkedHashMap<>();
@@ -50,6 +64,7 @@ public class GlobalExceptionHandler {
         return problem;
     }
 
+    /** {@code 409}: el nombre ya existe (franquicia global o producto dentro de su sucursal). */
     @ExceptionHandler({
             FranchiseAlreadyExistsException.class,
             ProductAlreadyExistsException.class
@@ -58,6 +73,7 @@ public class GlobalExceptionHandler {
         return problem(HttpStatus.CONFLICT, "Duplicate resource", ex.getMessage());
     }
 
+    /** {@code 409}: red de seguridad si una clave duplicada llega sin traducir desde Mongo. */
     @ExceptionHandler(DuplicateKeyException.class)
     public ProblemDetail handleDuplicate(DuplicateKeyException ex) {
         return problem(HttpStatus.CONFLICT, "Duplicate resource",
@@ -72,6 +88,7 @@ public class GlobalExceptionHandler {
         return problem(status != null ? status : HttpStatus.INTERNAL_SERVER_ERROR, title, ex.getReason());
     }
 
+    /** {@code 500}: error no previsto; se registra en el log y al cliente solo se le da un mensaje genérico. */
     @ExceptionHandler(Exception.class)
     public ProblemDetail handleUnexpected(Exception ex) {
         log.error("Unexpected error", ex);
@@ -79,6 +96,7 @@ public class GlobalExceptionHandler {
                 "An unexpected error occurred");
     }
 
+    /** Arma el {@code ProblemDetail} con estado, título y detalle. */
     private ProblemDetail problem(HttpStatus status, String title, String detail) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
         problem.setTitle(title);

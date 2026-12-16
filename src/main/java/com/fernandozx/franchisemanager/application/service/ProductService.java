@@ -14,12 +14,17 @@ import reactor.core.publisher.Mono;
 
 import java.util.UUID;
 
+/**
+ * Casos de uso de productos. Reglas de negocio: un producto solo cuelga de una sucursal que existe, la
+ * actualización es parcial (nombre y/o stock) y el id y la sucursal nunca cambian.
+ */
 @RequiredArgsConstructor
 public class ProductService implements CreateProductUseCase, UpdateProductUseCase, GetProductUseCase, DeleteProductUseCase, ListProductUseCase {
 
     private final ProductRepositoryPort productRepositoryPort;
     private final BranchRepositoryPort branchRepositoryPort;
 
+    /** {@inheritDoc} Genera un {@code UUID} si el id viene vacío y verifica antes la sucursal. */
     @Override
     public Mono<Product> createProduct(Product product) {
         if (product.getId() == null) {
@@ -38,6 +43,7 @@ public class ProductService implements CreateProductUseCase, UpdateProductUseCas
                 .then();
     }
 
+    /** {@inheritDoc} Si el producto es de otra sucursal emite {@code ResourceNotAssociatedException}. */
     @Override
     public Mono<Void> deleteProductFromBranch(UUID branchId, UUID productId) {
         return getProduct(productId)
@@ -57,6 +63,7 @@ public class ProductService implements CreateProductUseCase, UpdateProductUseCas
         return productRepositoryPort.findAll();
     }
 
+    /** {@inheritDoc} Distingue una sucursal sin productos (vacío) de una inexistente (error). */
     @Override
     public Flux<Product> getProductsByBranch(UUID branchId) {
         // Distingue "sucursal sin productos" (vacío) de "sucursal inexistente" (404)
@@ -64,6 +71,7 @@ public class ProductService implements CreateProductUseCase, UpdateProductUseCas
                 .thenMany(Flux.defer(() -> productRepositoryPort.findByBranchId(branchId)));
     }
 
+    /** {@inheritDoc} Distingue una sucursal sin productos (vacío) de una inexistente (error). */
     @Override
     public Flux<Product> getProductsByBranch(UUID branchId, int page, int size) {
         // Distingue "sucursal sin productos" (vacío) de "sucursal inexistente" (404)
@@ -71,6 +79,7 @@ public class ProductService implements CreateProductUseCase, UpdateProductUseCas
                 .thenMany(Flux.defer(() -> productRepositoryPort.findByBranchId(branchId, page, size)));
     }
 
+    /** {@inheritDoc} Un campo nulo en {@code product} conserva el valor persistido. */
     @Override
     public Mono<Product> updateProduct(UUID id, Product product) {
         // Actualización parcial: solo cambian los campos informados (no nulos).
@@ -84,6 +93,7 @@ public class ProductService implements CreateProductUseCase, UpdateProductUseCas
                 .flatMap(productRepositoryPort::save);
     }
 
+    /** Devuelve la sucursal o emite {@code BranchNotFoundException}. */
     private Mono<Branch> requireBranch(UUID branchId) {
         return Mono.defer(() -> branchRepositoryPort.findById(branchId))
                 .switchIfEmpty(Mono.error(() -> new BranchNotFoundException(branchId)));

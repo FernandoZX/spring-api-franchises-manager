@@ -16,6 +16,10 @@ import reactor.core.publisher.Mono;
 
 import java.util.UUID;
 
+/**
+ * Casos de uso de sucursales. Reglas de negocio: una sucursal solo cuelga de una franquicia que existe,
+ * solo su nombre es editable y no se puede borrar una sucursal que aún tiene productos.
+ */
 @RequiredArgsConstructor
 public class BranchService implements CreateBranchUseCase, UpdateBranchUseCase, DeleteBranchUseCase, GetBranchUseCase, ListBranchUseCase {
 
@@ -23,6 +27,7 @@ public class BranchService implements CreateBranchUseCase, UpdateBranchUseCase, 
     private final FranchiseRepositoryPort franchiseRepositoryPort;
     private final ProductRepositoryPort productRepositoryPort;
 
+    /** {@inheritDoc} Genera un {@code UUID} si el id viene vacío y verifica antes la franquicia. */
     @Override
     public Mono<Branch> createBranch(Branch branch) {
         if (branch.getId() == null) {
@@ -33,6 +38,7 @@ public class BranchService implements CreateBranchUseCase, UpdateBranchUseCase, 
                 .then(Mono.defer(() -> branchRepositoryPort.create(branch)));
     }
 
+    /** {@inheritDoc} Sin cascada: con productos se rechaza para no dejarlos huérfanos. */
     @Override
     public Mono<Void> deleteBranch(UUID id) {
         // Sin cascada: con productos se rechaza (409) para no dejar huérfanos
@@ -45,6 +51,7 @@ public class BranchService implements CreateBranchUseCase, UpdateBranchUseCase, 
                 .then();
     }
 
+    /** {@inheritDoc} Si la sucursal es de otra franquicia emite {@code ResourceNotAssociatedException}. */
     @Override
     public Mono<Void> deleteBranchFromFranchise(UUID franchiseId, UUID branchId) {
         return getBranch(branchId)
@@ -64,6 +71,7 @@ public class BranchService implements CreateBranchUseCase, UpdateBranchUseCase, 
         return branchRepositoryPort.findAll();
     }
 
+    /** {@inheritDoc} Distingue una franquicia sin sucursales (vacío) de una inexistente (error). */
     @Override
     public Flux<Branch> getBranchesByFranchise(UUID franchiseId) {
         // Distingue "franquicia sin sucursales" (vacío) de "franquicia inexistente" (404)
@@ -71,6 +79,7 @@ public class BranchService implements CreateBranchUseCase, UpdateBranchUseCase, 
                 .thenMany(Flux.defer(() -> branchRepositoryPort.findByFranchiseId(franchiseId)));
     }
 
+    /** {@inheritDoc} Distingue una franquicia sin sucursales (vacío) de una inexistente (error). */
     @Override
     public Flux<Branch> getBranchesByFranchise(UUID franchiseId, int page, int size) {
         // Distingue "franquicia sin sucursales" (vacío) de "franquicia inexistente" (404)
@@ -78,6 +87,7 @@ public class BranchService implements CreateBranchUseCase, UpdateBranchUseCase, 
                 .thenMany(Flux.defer(() -> branchRepositoryPort.findByFranchiseId(franchiseId, page,size)));
     }
 
+    /** {@inheritDoc} Reconstruye la sucursal con el id y la franquicia persistidos y el nombre nuevo. */
     @Override
     public Mono<Branch> updateBranch(UUID branchId, Branch branch) {
         // Solo el nombre es editable: id y franquicia se conservan de lo persistido
@@ -90,6 +100,7 @@ public class BranchService implements CreateBranchUseCase, UpdateBranchUseCase, 
                 .flatMap(branchRepositoryPort::save);
     }
 
+    /** Devuelve la franquicia o emite {@code FranchiseNotFoundException}. */
     private Mono<Franchise> requireFranchise(UUID franchiseId) {
         return Mono.defer(() -> franchiseRepositoryPort.findById(franchiseId))
                 .switchIfEmpty(Mono.error(() -> new FranchiseNotFoundException(franchiseId)));

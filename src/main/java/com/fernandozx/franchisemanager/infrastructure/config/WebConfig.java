@@ -8,6 +8,7 @@ import org.springframework.web.reactive.function.server.ServerResponse;
 
 import java.net.URI;
 
+/** Configuración web: la ruta raíz redirige a Swagger UI. */
 @Configuration
 public class WebConfig {
 

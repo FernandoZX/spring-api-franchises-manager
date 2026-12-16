@@ -12,6 +12,7 @@ import reactor.core.publisher.Mono;
 
 import java.util.UUID;
 
+/** Adaptador de persistencia de sucursales sobre MongoDB reactivo. */
 @Repository
 @RequiredArgsConstructor
 public class MongoBranchRepositoryAdapter implements BranchRepositoryPort {

@@ -14,6 +14,10 @@ import reactor.core.publisher.Mono;
 
 import java.util.UUID;
 
+/**
+ * Arma el listado de productos por sucursal de mayor a menor stock. Consulta la franquicia, sus
+ * sucursales y, por cada una, sus productos ya ordenados por el repositorio.
+ */
 @RequiredArgsConstructor
 public class TopStockProductService implements GetTopStockProductsUseCase {
 
@@ -21,6 +25,7 @@ public class TopStockProductService implements GetTopStockProductsUseCase {
     private final BranchRepositoryPort branchRepositoryPort;
     private final ProductRepositoryPort productRepositoryPort;
 
+    /** {@inheritDoc} */
     @Override
     public Mono<FranchiseBranchTopProduct> getTopStockProductsByFranchise(UUID franchiseId) {
         return Mono.defer(() -> franchiseRepositoryPort.findById(franchiseId))
@@ -28,6 +33,7 @@ public class TopStockProductService implements GetTopStockProductsUseCase {
                 .flatMap(this::withProducts);
     }
 
+    /** {@inheritDoc} */
     @Override
     public Flux<FranchiseBranchTopProduct> getTopStockProducts(int page, int size) {
         // concatMap conserva el orden por nombre de la página de franquicias

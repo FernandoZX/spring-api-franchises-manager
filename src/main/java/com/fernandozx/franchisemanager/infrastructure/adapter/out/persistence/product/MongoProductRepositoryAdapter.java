@@ -14,6 +14,10 @@ import reactor.core.publisher.Mono;
 
 import java.util.UUID;
 
+/**
+ * Adaptador de persistencia de productos sobre MongoDB reactivo. Traduce el error de clave duplicada del
+ * índice único {@code {branchId, name}} a {@code ProductAlreadyExistsException}.
+ */
 @Repository
 @RequiredArgsConstructor
 public class MongoProductRepositoryAdapter implements ProductRepositoryPort {
@@ -78,7 +82,7 @@ public class MongoProductRepositoryAdapter implements ProductRepositoryPort {
                 .map(deleted -> deleted > 0);
     }
 
-    // El índice único es {branchId, name}: el duplicado es por sucursal, no global
+    /** Excepción de dominio para un nombre repetido; el índice único es {@code {branchId, name}}, así que el duplicado es por sucursal y no global. */
     private ProductAlreadyExistsException alreadyExists(Product product) {
         return new ProductAlreadyExistsException("Product with name '" + product.getName()
                 + "' already exists in branch " + product.getBranchId());

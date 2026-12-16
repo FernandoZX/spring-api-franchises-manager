@@ -7,10 +7,14 @@ import reactor.core.publisher.Mono;
 
 import java.util.UUID;
 
+/** Repositorio reactivo de Spring Data sobre la colección {@code products}; lo usa solo el adaptador. */
 public interface SpringDataProductRepository extends ReactiveMongoRepository<ProductDocument, UUID> {
+    /** Productos de la sucursal por nombre. */
     Flux<ProductDocument> findByBranchIdOrderByNameAsc(UUID branchId);
+    /** Una página de los productos de la sucursal por nombre. */
     Flux<ProductDocument> findByBranchIdOrderByNameAsc(UUID branchId, Pageable pageable);
 
+    /** {@code true} si la sucursal tiene al menos un producto. */
     Mono<Boolean> existsByBranchId(UUID branchId);
 
     /** Usa el índice {branchId, stock desc, name} (migración _0005): sin ordenar en memoria. */

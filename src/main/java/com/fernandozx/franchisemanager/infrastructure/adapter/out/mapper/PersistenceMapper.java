@@ -12,8 +12,10 @@ import java.util.function.Function;
  */
 public interface PersistenceMapper<M, D> {
 
+    /** Modelo de dominio a documento de persistencia. */
     D toDocument(M model);
 
+    /** Documento de persistencia a modelo de dominio. */
     M toDomain(D document);
 
     /** Convierte una lista de modelos; {@code null} se trata como lista vacía. */

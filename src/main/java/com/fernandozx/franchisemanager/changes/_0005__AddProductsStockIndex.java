@@ -11,9 +11,9 @@ import org.bson.Document;
 import org.springframework.data.mongodb.core.MongoTemplate;
 
 /**
- * Índice {branchId: 1, stock: -1, name: 1} para "producto con más stock por sucursal":
- * la consulta se resuelve leyendo la primera entrada del índice, sin ordenar en memoria.
- * Not transactional because it only performs schema (DDL) operations.
+ * Índice {branchId: 1, stock: -1, name: 1} para listar los productos de una sucursal de mayor a menor
+ * stock: la consulta lee el índice ya ordenado, sin ordenar en memoria. El primer producto de cada
+ * sucursal es el de más stock. No es transaccional porque solo hace operaciones de esquema (DDL).
  */
 @TargetSystem(id = TargetSystems.MONGODB_TARGET_SYSTEM)
 @Change(id = "add-products-stock-index", author = "fernandozx", transactional = false)
@@ -22,6 +22,7 @@ public class _0005__AddProductsStockIndex {
     private static final String PRODUCTS = "products";
     static final String INDEX = "branchId_1_stock_-1_name_1";
 
+    /** Crea el índice compuesto sobre {@code products}. */
     @Apply
     public void apply(MongoTemplate mongoTemplate) {
         mongoTemplate.getCollection(PRODUCTS).createIndex(
@@ -29,6 +30,7 @@ public class _0005__AddProductsStockIndex {
                 new IndexOptions().name(INDEX));
     }
 
+    /** Elimina el índice si existe. */
     @Rollback
     public void rollback(MongoTemplate mongoTemplate) {
         for (Document existing : mongoTemplate.getCollection(PRODUCTS).listIndexes()) {

@@ -4,6 +4,7 @@ import com.fernandozx.franchisemanager.domain.model.Franchise;
 import com.fernandozx.franchisemanager.infrastructure.adapter.out.mapper.PersistenceMapper;
 import org.springframework.stereotype.Component;
 
+/** Convierte entre {@code Franchise} y {@code FranchiseDocument}. Las sucursales no se persisten dentro de la franquicia. */
 @Component
 public class FranchisePersistenceMapper implements PersistenceMapper<Franchise, FranchiseDocument> {
 

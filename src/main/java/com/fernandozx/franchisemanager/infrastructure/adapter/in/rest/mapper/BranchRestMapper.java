@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.UUID;
 
+/** Convierte entre los DTO REST de sucursales y el modelo de dominio. */
 @Component
 public class BranchRestMapper {
 
@@ -25,6 +26,7 @@ public class BranchRestMapper {
                 .build();
     }
 
+    /** Sucursal de dominio a DTO de respuesta. */
     public BranchResponse toResponse(Branch branch) {
         return new BranchResponse(branch.getId(), branch.getFranchiseId(), branch.getName());
     }

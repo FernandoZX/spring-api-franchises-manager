@@ -16,8 +16,8 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import java.util.List;
 
 /**
- * Creates the franchises collection: { _id: UUID (binData), name: String }.
- * Not transactional because it only performs schema (DDL) operations.
+ * Crea la colección {@code franchises}: { _id: UUID (binData), name: String }, con un índice único
+ * sobre {@code name}. No es transaccional porque solo hace operaciones de esquema (DDL).
  */
 @TargetSystem(id = TargetSystems.MONGODB_TARGET_SYSTEM)
 @Change(id = "create-franchises-collection", author = "fernandozx", transactional = false)
@@ -25,6 +25,7 @@ public class _0001__CreateFranchisesCollection {
 
     private static final String COLLECTION = "franchises";
 
+    /** Crea la colección con su validador de esquema y el índice único sobre {@code name}. */
     @Apply
     public void apply(MongoTemplate mongoTemplate) {
         Document schema = new Document("bsonType", "object")
@@ -41,6 +42,7 @@ public class _0001__CreateFranchisesCollection {
         franchises.createIndex(Indexes.ascending("name"), new IndexOptions().unique(true));
     }
 
+    /** Elimina la colección (y con ella su índice). */
     @Rollback
     public void rollback(MongoTemplate mongoTemplate) {
         mongoTemplate.dropCollection(COLLECTION);

@@ -36,6 +36,7 @@ public class BranchSeeder {
     private final ListBranchUseCase listBranchUseCase;
     private final CreateBranchUseCase createBranchUseCase;
 
+    /** Siembra las sucursales al arrancar y registra cuántas creó. */
     @EventListener(ApplicationReadyEvent.class)
     @Order(2)
     public void onApplicationReady() {
@@ -43,6 +44,7 @@ public class BranchSeeder {
         log.info("Branch seeder: {} created", created);
     }
 
+    /** @return cuántas sucursales se crearon; solo recorre las franquicias sembradas, nunca las del usuario */
     Mono<Long> seed() {
         return listFranchiseUseCase.getAllFranchises()
                 .filter(franchise -> FranchiseSeeder.FRANCHISE_NAMES.contains(franchise.getName()))
@@ -50,6 +52,7 @@ public class BranchSeeder {
                 .reduce(0L, Long::sum);
     }
 
+    /** Crea las sucursales de {@code SeedData} que la franquicia todavía no tiene. */
     private Mono<Long> seedBranches(Franchise franchise) {
         return listBranchUseCase.getBranchesByFranchise(franchise.getId())
                 .map(Branch::getName)
@@ -59,6 +62,7 @@ public class BranchSeeder {
                 .count();
     }
 
+    /** Las sucursales de prueba cuyo nombre no está en {@code existing}. */
     private Flux<Branch> missingBranches(Franchise franchise, Set<String> existing) {
         return Flux.fromIterable(SeedData.BRANCH_NAMES)
                 .filter(name -> !existing.contains(name))

@@ -38,6 +38,7 @@ public class ProductSeeder {
     private final ListBranchUseCase listBranchUseCase;
     private final CreateProductUseCase createProductUseCase;
 
+    /** Siembra los productos al arrancar y registra cuántos creó. */
     @EventListener(ApplicationReadyEvent.class)
     @Order(3)
     public void onApplicationReady() {
@@ -45,6 +46,7 @@ public class ProductSeeder {
         log.info("Product seeder: {} created", created);
     }
 
+    /** @return cuántos productos se crearon; solo recorre las franquicias y sucursales sembradas */
     Mono<Long> seed() {
         return listFranchiseUseCase.getAllFranchises()
                 .filter(franchise -> FranchiseSeeder.FRANCHISE_NAMES.contains(franchise.getName()))
@@ -52,6 +54,7 @@ public class ProductSeeder {
                 .reduce(0L, Long::sum);
     }
 
+    /** Siembra el catálogo de la franquicia en cada una de sus sucursales de prueba. */
     private Mono<Long> seedFranchiseProducts(Franchise franchise) {
         int franchiseIndex = FranchiseSeeder.FRANCHISE_NAMES.indexOf(franchise.getName());
         List<String> productNames = SeedData.PRODUCTS_BY_FRANCHISE.get(franchise.getName());
@@ -61,6 +64,7 @@ public class ProductSeeder {
                 .reduce(0L, Long::sum);
     }
 
+    /** Crea en la sucursal los productos del catálogo, cada uno con su stock determinista. */
     private Mono<Long> seedBranchProducts(int franchiseIndex, Branch branch, List<String> productNames) {
         int branchIndex = SeedData.BRANCH_NAMES.indexOf(branch.getName());
         return Flux.range(0, productNames.size())
@@ -72,6 +76,7 @@ public class ProductSeeder {
                 .reduce(0L, Long::sum);
     }
 
+    /** Crea el producto; si el nombre ya existe en la sucursal emite 0 en lugar de fallar. */
     private Mono<Long> createIfAbsent(Product product) {
         return createProductUseCase.createProduct(product)
                 .map(saved -> 1L)

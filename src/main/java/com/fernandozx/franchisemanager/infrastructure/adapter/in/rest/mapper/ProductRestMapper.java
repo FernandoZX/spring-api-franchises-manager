@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.UUID;
 
+/** Convierte entre los DTO REST de productos (y del listado por stock) y el modelo de dominio. */
 @Component
 public class ProductRestMapper {
 
@@ -22,17 +23,19 @@ public class ProductRestMapper {
                 .build();
     }
 
-    /** Para actualizar: nombre y stock son editables; el servicio conserva id y sucursal. */
+    /** Para renombrar: solo trae el nombre; el stock queda nulo y el servicio lo conserva. */
     public Product toDomain(ProductNameRequest request) {
         return Product.builder()
                 .name(request.name())
                 .build();
     }
 
+    /** Para cambiar el stock: solo trae el stock; el nombre queda nulo y el servicio lo conserva. */
     public Product toDomain(ProductStockRequest request){
         return Product.builder().stock(request.stock()).build();
     }
 
+    /** Producto de dominio a DTO de respuesta. */
     public ProductResponse toResponse(Product product) {
         return new ProductResponse(product.getId(), product.getBranchId(), product.getName(), product.getStock());
     }

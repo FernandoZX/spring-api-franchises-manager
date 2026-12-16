@@ -5,6 +5,11 @@ import reactor.core.publisher.Mono;
 
 import java.util.UUID;
 
+/** Caso de uso: consultar una franquicia por su id. */
 public interface GetFranchiseUseCase {
+    /**
+     * @param id identificador de la franquicia
+     * @return la franquicia. Emite {@code FranchiseNotFoundException} si no existe
+     */
     Mono<Franchise> getFranchise(UUID id);
 }

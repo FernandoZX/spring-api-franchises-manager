@@ -6,6 +6,7 @@ import com.fernandozx.franchisemanager.application.service.FranchiseService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+/** Registra {@code FranchiseService} como bean (la capa de aplicación no depende de Spring). */
 @Configuration
 public class FranchiseConfig {
 

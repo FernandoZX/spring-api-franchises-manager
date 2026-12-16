@@ -18,5 +18,9 @@ public class Franchise {
 
     private String name;
 
+    /**
+     * Sucursales de la franquicia. Solo viene rellena en las lecturas que las incluyen (p. ej. el
+     * listado de productos por sucursal); en el resto es {@code null}.
+     */
     private List<Branch> branches;
 }

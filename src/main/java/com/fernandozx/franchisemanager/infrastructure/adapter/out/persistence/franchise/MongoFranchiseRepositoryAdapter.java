@@ -14,6 +14,10 @@ import reactor.core.publisher.Mono;
 
 import java.util.UUID;
 
+/**
+ * Adaptador de persistencia de franquicias sobre MongoDB reactivo. Traduce el error de clave duplicada
+ * del índice único de {@code name} a {@code FranchiseAlreadyExistsException}.
+ */
 @Repository
 @RequiredArgsConstructor
 public class MongoFranchiseRepositoryAdapter implements FranchiseRepositoryPort {
@@ -62,6 +66,7 @@ public class MongoFranchiseRepositoryAdapter implements FranchiseRepositoryPort 
                 .map(deleted -> deleted > 0);
     }
 
+    /** Excepción de dominio para un nombre de franquicia repetido. */
     private FranchiseAlreadyExistsException alreadyExists(String name) {
         return new FranchiseAlreadyExistsException("Franchise with name '" + name + "' already exists");
     }

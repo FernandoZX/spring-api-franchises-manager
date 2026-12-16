@@ -6,6 +6,10 @@ import reactor.core.publisher.Mono;
 
 import java.util.UUID;
 
+/**
+ * Caso de uso: productos de cada sucursal ordenados de mayor a menor stock. Resuelve el criterio
+ * "producto con más stock por sucursal": el primero de la lista de cada sucursal es el de más stock.
+ */
 public interface GetTopStockProductsUseCase {
 
     /**

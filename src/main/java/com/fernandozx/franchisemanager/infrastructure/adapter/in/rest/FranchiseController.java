@@ -15,6 +15,11 @@ import reactor.core.publisher.Mono;
 
 import java.util.UUID;
 
+/**
+ * API REST de franquicias, bajo {@code /api/v1/franchises}. Solo traduce HTTP a casos de uso: valida la
+ * petición, llama al caso de uso y convierte el resultado a DTO. Los errores los traduce
+ * {@code GlobalExceptionHandler}.
+ */
 @RestController
 @RequestMapping("/api/v1/franchises")
 @RequiredArgsConstructor
@@ -42,12 +47,14 @@ public class FranchiseController {
                 .map(franchiseRestMapper::toResponse);
     }
 
+    /** Obtiene una franquicia por id. {@code 404} si no existe. */
     @GetMapping("/{id}")
     public Mono<FranchiseResponse> get(@PathVariable UUID id) {
         return getFranchiseUseCase.getFranchise(id)
                 .map(franchiseRestMapper::toResponse);
     }
 
+    /** Cambia el nombre de la franquicia. {@code 404} si no existe; {@code 409} si el nombre ya lo tiene otra. */
     @PutMapping("/{id}")
     public Mono<FranchiseResponse> update(@PathVariable UUID id,
                                           @Valid @RequestBody FranchiseRequest request) {
@@ -55,6 +62,7 @@ public class FranchiseController {
                 .map(franchiseRestMapper::toResponse);
     }
 
+    /** Elimina una franquicia. Responde {@code 204}; {@code 404} si no existe; {@code 409} si aún tiene sucursales. */
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public Mono<Void> delete(@PathVariable UUID id) {

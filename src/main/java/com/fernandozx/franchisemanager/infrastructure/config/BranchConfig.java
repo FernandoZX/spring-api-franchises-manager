@@ -7,6 +7,10 @@ import com.fernandozx.franchisemanager.application.service.BranchService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+/**
+ * Registra {@code BranchService} como bean. El servicio es una clase de la capa de aplicación sin
+ * anotaciones de Spring, así que el cableado se hace aquí, en infraestructura.
+ */
 @Configuration
 public class BranchConfig {
 

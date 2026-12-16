@@ -5,15 +5,18 @@ import com.fernandozx.franchisemanager.infrastructure.adapter.in.rest.dto.Franch
 import com.fernandozx.franchisemanager.infrastructure.adapter.in.rest.dto.FranchiseResponse;
 import org.springframework.stereotype.Component;
 
+/** Convierte entre los DTO REST de franquicias y el modelo de dominio. */
 @Component
 public class FranchiseRestMapper {
 
+    /** DTO de petición a franquicia de dominio (el id lo genera el caso de uso). */
     public Franchise toDto(FranchiseRequest request) {
         return Franchise.builder()
                 .name(request.name())
                 .build();
     }
 
+    /** Franquicia de dominio a DTO de respuesta. */
     public FranchiseResponse toResponse(Franchise franchise) {
         return new FranchiseResponse(franchise.getId(), franchise.getName());
     }

@@ -20,7 +20,7 @@ import java.util.List;
  *       (el nombre de un producto es único dentro de su sucursal).</li>
  *   <li>franchises: elimina el antiguo array embebido {@code branches}.</li>
  * </ul>
- * Not transactional because it performs schema (DDL) operations.
+ * No es transaccional porque hace operaciones de esquema (DDL).
  */
 @TargetSystem(id = TargetSystems.MONGODB_TARGET_SYSTEM)
 @Change(id = "add-parent-references", author = "fernandozx", transactional = false)
@@ -33,6 +33,10 @@ public class _0004__AddParentReferences {
     static final String BRANCHES_FRANCHISE_INDEX = "franchiseId_1";
     static final String PRODUCTS_BRANCH_NAME_INDEX = "branchId_1_name_1";
 
+    /**
+     * Exige {@code franchiseId} en sucursales y {@code branchId} en productos, crea sus índices y elimina
+     * el array {@code branches} que antes llevaban embebido las franquicias.
+     */
     @Apply
     public void apply(MongoTemplate mongoTemplate) {
         setValidator(mongoTemplate, BRANCHES, new Document("bsonType", "object")
@@ -63,6 +67,7 @@ public class _0004__AddParentReferences {
                 new Document("$unset", new Document("branches", "")));
     }
 
+    /** Quita los índices y vuelve a los validadores de _0002 y _0003. El array embebido eliminado no se restaura. */
     @Rollback
     public void rollback(MongoTemplate mongoTemplate) {
         // Vuelve a los validadores de _0002 y _0003; el array embebido eliminado no se restaura
@@ -83,11 +88,13 @@ public class _0004__AddParentReferences {
                         .append("stock", new Document("bsonType", "int").append("minimum", 0))));
     }
 
+    /** Reemplaza el validador {@code $jsonSchema} de la colección con {@code collMod}. */
     private static void setValidator(MongoTemplate mongoTemplate, String collection, Document schema) {
         mongoTemplate.getDb().runCommand(new Document("collMod", collection)
                 .append("validator", new Document("$jsonSchema", schema)));
     }
 
+    /** Borra el índice solo si existe, para que el rollback se pueda repetir. */
     private static void dropIndexIfExists(MongoTemplate mongoTemplate, String collection, String index) {
         for (Document existing : mongoTemplate.getCollection(collection).listIndexes()) {
             if (index.equals(existing.getString("name"))) {
@@ -97,10 +104,12 @@ public class _0004__AddParentReferences {
         }
     }
 
+    /** Fragmento de esquema para un campo UUID guardado como binario. */
     private static Document binData() {
         return new Document("bsonType", "binData");
     }
 
+    /** Fragmento de esquema para un campo de texto. */
     private static Document string() {
         return new Document("bsonType", "string");
     }

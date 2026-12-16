@@ -16,9 +16,14 @@ public class Branch {
     @EqualsAndHashCode.Include
     private UUID id;
 
+    /** Franquicia a la que pertenece la sucursal. */
     private UUID franchiseId;
 
     private String name;
 
+    /**
+     * Productos de la sucursal. Solo viene rellena en las lecturas que los incluyen (p. ej. el listado
+     * de productos por sucursal); en el resto es {@code null}.
+     */
     private List<Product> products;
 }

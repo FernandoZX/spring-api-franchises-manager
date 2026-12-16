@@ -4,6 +4,7 @@ import reactor.core.publisher.Mono;
 
 import java.util.UUID;
 
+/** Caso de uso: eliminar una sucursal. No hay borrado en cascada: una sucursal con productos no se borra. */
 public interface DeleteBranchUseCase {
 
     /** Emite {@code ResourceHasDependentsException} si la sucursal aún tiene productos. */
