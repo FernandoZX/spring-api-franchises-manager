@@ -175,23 +175,24 @@ class MongoProductRepositoryAdapterTest {
     }
 
     @Test
-    void findTopStockByBranchId_mapsTopDocument() {
-        when(springDataRepository.findFirstByBranchIdOrderByStockDescNameAsc(branchId))
-                .thenReturn(Mono.just(document("Burger", 40)));
+    void findByBranchIdOrderByStockDesc_mapsEveryDocumentKeepingTheRepositoryOrder() {
+        when(springDataRepository.findByBranchIdOrderByStockDescNameAsc(branchId))
+                .thenReturn(Flux.just(document("Burger", 40), document("Fries", 10)));
 
-        StepVerifier.create(adapter.findTopStockByBranchId(branchId))
-                .assertNext(top -> {
-                    assertThat(top.getName()).isEqualTo("Burger");
-                    assertThat(top.getStock()).isEqualTo(40);
+        StepVerifier.create(adapter.findByBranchIdOrderByStockDesc(branchId))
+                .assertNext(first -> {
+                    assertThat(first.getName()).isEqualTo("Burger");
+                    assertThat(first.getStock()).isEqualTo(40);
                 })
+                .assertNext(second -> assertThat(second.getStock()).isEqualTo(10))
                 .verifyComplete();
     }
 
     @Test
-    void findTopStockByBranchId_completesEmptyWhenBranchHasNoProducts() {
-        when(springDataRepository.findFirstByBranchIdOrderByStockDescNameAsc(branchId)).thenReturn(Mono.empty());
+    void findByBranchIdOrderByStockDesc_completesEmptyWhenBranchHasNoProducts() {
+        when(springDataRepository.findByBranchIdOrderByStockDescNameAsc(branchId)).thenReturn(Flux.empty());
 
-        StepVerifier.create(adapter.findTopStockByBranchId(branchId))
+        StepVerifier.create(adapter.findByBranchIdOrderByStockDesc(branchId))
                 .verifyComplete();
     }
 

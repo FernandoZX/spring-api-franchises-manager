@@ -15,8 +15,8 @@ public interface ProductRepositoryPort {
     Flux<Product> findByBranchId(UUID branchId);
     Flux<Product> findByBranchId(UUID branchId, int page, int size);
     Mono<Boolean> existsByBranchId(UUID branchId);
-    /** El producto de la sucursal con más stock (empate: el primero por nombre); vacío si no tiene productos. */
-    Mono<Product> findTopStockByBranchId(UUID branchId);
+    /** Todos los productos de la sucursal, del que tiene más stock al que tiene menos (empate: por nombre). */
+    Flux<Product> findByBranchIdOrderByStockDesc(UUID branchId);
     Mono<Product> findById(UUID id);
     Mono<Boolean> delete(UUID id);
 }

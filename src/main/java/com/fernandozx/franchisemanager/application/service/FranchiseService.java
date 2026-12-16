@@ -59,7 +59,10 @@ public class FranchiseService implements CreateFranchiseUseCase, UpdateFranchise
     public Mono<Franchise> updateFranchise(UUID id, Franchise changes) {
         // Solo el nombre es editable: el id se conserva de lo persistido
         return getFranchise(id)
-                .map(existing -> new Franchise(existing.getId(), changes.getName()))
+                .map(existing -> Franchise.builder()
+                        .id(existing.getId())
+                        .name(changes.getName())
+                        .build())
                 .flatMap(franchiseRepositoryPort::save);
     }
 }

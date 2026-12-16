@@ -7,7 +7,8 @@ import com.fernandozx.franchisemanager.domain.exception.ProductAlreadyExistsExce
 import com.fernandozx.franchisemanager.domain.exception.ProductNotFoundException;
 import com.fernandozx.franchisemanager.domain.exception.ResourceNotAssociatedException;
 import com.fernandozx.franchisemanager.domain.model.Branch;
-import com.fernandozx.franchisemanager.domain.model.BranchTopProduct;
+import com.fernandozx.franchisemanager.domain.model.Franchise;
+import com.fernandozx.franchisemanager.domain.model.FranchiseBranchTopProduct;
 import com.fernandozx.franchisemanager.domain.model.Product;
 import com.fernandozx.franchisemanager.infrastructure.adapter.in.rest.advice.GlobalExceptionHandler;
 import com.fernandozx.franchisemanager.infrastructure.adapter.in.rest.mapper.ProductRestMapper;
@@ -24,6 +25,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -335,27 +337,92 @@ class ProductControllerTest {
     @Test
     void topStock_returnsTopProductPerBranch() {
         UUID franchiseId = UUID.randomUUID();
-        Branch north = Branch.builder().id(branchId).franchiseId(franchiseId).name("North").build();
+        Branch north = Branch.builder().id(branchId).franchiseId(franchiseId).name("North")
+                .products(List.of(product("Burger", 40))).build();
+        Franchise franchise = Franchise.builder().id(franchiseId).name("Acme").branches(List.of(north)).build();
         when(getTopStockProductsUseCase.getTopStockProductsByFranchise(franchiseId))
-                .thenReturn(Flux.just(new BranchTopProduct(north, product("Burger", 40))));
+                .thenReturn(Mono.just(new FranchiseBranchTopProduct(franchise)));
 
         webTestClient.get().uri("/api/v1/franchises/{franchiseId}/products/top-stock", franchiseId)
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
-                .jsonPath("$.length()").isEqualTo(1)
-                .jsonPath("$[0].branchId").isEqualTo(branchId.toString())
-                .jsonPath("$[0].branchName").isEqualTo("North")
-                .jsonPath("$[0].productId").isEqualTo(id.toString())
-                .jsonPath("$[0].productName").isEqualTo("Burger")
-                .jsonPath("$[0].stock").isEqualTo(40);
+                .jsonPath("$.franchises[0].id").isEqualTo(franchiseId.toString())
+                .jsonPath("$.franchises[0].name").isEqualTo("Acme")
+                .jsonPath("$.franchises[0].branches.length()").isEqualTo(1)
+                .jsonPath("$.franchises[0].branches[0].id").isEqualTo(branchId.toString())
+                .jsonPath("$.franchises[0].branches[0].name").isEqualTo("North")
+                .jsonPath("$.franchises[0].branches[0].products[0].name").isEqualTo("Burger")
+                .jsonPath("$.franchises[0].branches[0].products[0].stock").isEqualTo(40);
+    }
+
+    @Test
+    void topStock_returnsEmptyBranchListWhenFranchiseHasNoBranches() {
+        UUID franchiseId = UUID.randomUUID();
+        Franchise franchise = Franchise.builder().id(franchiseId).name("Acme").branches(List.of()).build();
+        when(getTopStockProductsUseCase.getTopStockProductsByFranchise(franchiseId))
+                .thenReturn(Mono.just(new FranchiseBranchTopProduct(franchise)));
+
+        webTestClient.get().uri("/api/v1/franchises/{franchiseId}/products/top-stock", franchiseId)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.franchises[0].name").isEqualTo("Acme")
+                .jsonPath("$.franchises[0].branches.length()").isEqualTo(0);
+    }
+
+    @Test
+    void maxStock_returnsEveryFranchiseWithoutNeedingAnId() {
+        UUID otherFranchiseId = UUID.randomUUID();
+        Branch north = Branch.builder().id(branchId).name("North").products(List.of(product("Burger", 40))).build();
+        Franchise acme = Franchise.builder().id(UUID.randomUUID()).name("Acme").branches(List.of(north)).build();
+        Franchise zeta = Franchise.builder().id(otherFranchiseId).name("Zeta").branches(List.of()).build();
+        when(getTopStockProductsUseCase.getTopStockProducts(0, 20))
+                .thenReturn(Flux.just(new FranchiseBranchTopProduct(acme), new FranchiseBranchTopProduct(zeta)));
+
+        webTestClient.get().uri("/api/v1/franchises/products/max-stock")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.franchises.length()").isEqualTo(2)
+                .jsonPath("$.franchises[0].name").isEqualTo("Acme")
+                .jsonPath("$.franchises[0].branches[0].name").isEqualTo("North")
+                .jsonPath("$.franchises[0].branches[0].products[0].name").isEqualTo("Burger")
+                .jsonPath("$.franchises[0].branches[0].products[0].stock").isEqualTo(40)
+                .jsonPath("$.franchises[1].id").isEqualTo(otherFranchiseId.toString())
+                .jsonPath("$.franchises[1].branches.length()").isEqualTo(0);
+
+        verify(getTopStockProductsUseCase).getTopStockProducts(0, 20);
+    }
+
+    @Test
+    void maxStock_passesRequestedPageAndSize() {
+        when(getTopStockProductsUseCase.getTopStockProducts(3, 5)).thenReturn(Flux.empty());
+
+        webTestClient.get().uri("/api/v1/franchises/products/max-stock?page=3&size=5")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.franchises.length()").isEqualTo(0);
+
+        verify(getTopStockProductsUseCase).getTopStockProducts(3, 5);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"page=-1", "size=0", "size=101", "page=abc"})
+    void maxStock_returns400ForInvalidPagination(String query) {
+        webTestClient.get().uri("/api/v1/franchises/products/max-stock?" + query)
+                .exchange()
+                .expectStatus().isBadRequest();
+
+        verify(getTopStockProductsUseCase, never()).getTopStockProducts(anyInt(), anyInt());
     }
 
     @Test
     void topStock_returns404WhenFranchiseDoesNotExist() {
         UUID franchiseId = UUID.randomUUID();
         when(getTopStockProductsUseCase.getTopStockProductsByFranchise(franchiseId))
-                .thenReturn(Flux.error(new FranchiseNotFoundException(franchiseId)));
+                .thenReturn(Mono.error(new FranchiseNotFoundException(franchiseId)));
 
         webTestClient.get().uri("/api/v1/franchises/{franchiseId}/products/top-stock", franchiseId)
                 .exchange()

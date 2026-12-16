@@ -61,8 +61,8 @@ public class MongoProductRepositoryAdapter implements ProductRepositoryPort {
     }
 
     @Override
-    public Mono<Product> findTopStockByBranchId(UUID branchId) {
-        return springDataProductRepository.findFirstByBranchIdOrderByStockDescNameAsc(branchId)
+    public Flux<Product> findByBranchIdOrderByStockDesc(UUID branchId) {
+        return springDataProductRepository.findByBranchIdOrderByStockDescNameAsc(branchId)
                 .map(productPersistenceMapper::toDomain);
     }
 

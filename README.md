@@ -121,6 +121,41 @@ Todas las rutas cuelgan de `/api/v1`.
 | `PUT` | `/products/{id}/stock` | Actualizar solo el stock (el nombre se conserva) |
 | `DELETE` | `/products/{id}` | Eliminar producto |
 
+### Productos por sucursal, de mayor a menor stock
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` | `/franchises/{franchiseId}/products/top-stock` | Una franquicia puntual: todas sus sucursales, cada una con todos sus productos de mayor a menor stock |
+| `GET` | `/franchises/products/max-stock` | Sin id: una página de franquicias, con todas sus sucursales y los productos de cada una de mayor a menor stock (paginado) |
+
+Las dos devuelven el mismo formato. Con `top-stock`, `franchises` trae un único elemento:
+
+```json
+{
+  "franchises": [
+    {
+      "id": "…",
+      "name": "Burger Planet",
+      "branches": [
+        {
+          "id": "…",
+          "name": "Sucursal Centro",
+          "products": [
+            { "id": "…", "name": "Hamburguesa Clásica", "stock": 90 },
+            { "id": "…", "name": "Papas Fritas", "stock": 62 }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+- En cada sucursal, `products` trae **todos** sus productos, del que tiene más stock al que tiene menos; si dos empatan, por nombre.
+- Las sucursales y las franquicias se ordenan por nombre. Una sucursal sin productos aparece con `products: []`, y una franquicia sin sucursales con `branches: []`.
+- `top-stock` devuelve `404` si la franquicia no existe.
+- `max-stock` acepta `page` y `size` (ver Paginación).
+
 ### Cuerpos de las peticiones
 
 ```json
@@ -139,7 +174,7 @@ Todas las rutas cuelgan de `/api/v1`.
 
 ### Paginación
 
-Los tres listados marcados como "paginado" aceptan estos parámetros de consulta:
+Los listados marcados como "paginado" (franquicias, sucursales por franquicia, productos por sucursal y `max-stock`) aceptan estos parámetros de consulta:
 
 | Parámetro | Descripción | Valor por defecto | Valores válidos |
 |---|---|---|---|
@@ -147,7 +182,7 @@ Los tres listados marcados como "paginado" aceptan estos parámetros de consulta
 | `size` | Elementos por página | `20` | de 1 a 100 |
 
 - Los resultados se ordenan por `name`.
-- La respuesta es un arreglo JSON con los elementos de esa página; una página sin datos devuelve `[]` con estado `200`.
+- La respuesta es un arreglo JSON con los elementos de esa página; una página sin datos devuelve `[]` con estado `200`. En `max-stock` la lista va dentro de `franchises` (`{"franchises": []}`).
 - Un `page` o `size` fuera de rango, o que no sea un número, devuelve `400`.
 - Si la franquicia o la sucursal del listado no existe, devuelve `404`.
 

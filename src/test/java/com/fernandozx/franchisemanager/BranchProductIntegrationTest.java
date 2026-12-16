@@ -211,32 +211,60 @@ class BranchProductIntegrationTest {
     }
 
     @Test
-    void topStock_returnsHighestStockProductPerBranch() {
+    void topStock_returnsAllProductsOfEachBranchFromHighestToLowestStock() {
         UUID franchiseId = newFranchise();
         UUID north = post("/franchises/{franchiseId}/branches", Map.of("name", "North"), franchiseId);
         UUID south = post("/franchises/{franchiseId}/branches", Map.of("name", "South"), franchiseId);
         post("/franchises/{franchiseId}/branches", Map.of("name", "Empty"), franchiseId);
         post("/branches/{branchId}/products", Map.of("name", "Fries", "stock", 10), north);
-        UUID burger = post("/branches/{branchId}/products", Map.of("name", "Burger", "stock", 40), north);
-        // Empate a 7 en South: gana el primero por nombre
-        UUID pizza = post("/branches/{branchId}/products", Map.of("name", "Pizza", "stock", 7), south);
+        post("/branches/{branchId}/products", Map.of("name", "Burger", "stock", 40), north);
+        // Empate a 7 en South: se desempata por nombre
         post("/branches/{branchId}/products", Map.of("name", "Salad", "stock", 7), south);
+        post("/branches/{branchId}/products", Map.of("name", "Pizza", "stock", 7), south);
 
+        // Sucursales por nombre (Empty, North, South); productos de mayor a menor stock en cada una
         client.get().uri(API + "/franchises/{franchiseId}/products/top-stock", franchiseId)
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
-                .jsonPath("$.length()").isEqualTo(2)
-                .jsonPath("$[0].branchName").isEqualTo("North")
-                .jsonPath("$[0].productId").isEqualTo(burger.toString())
-                .jsonPath("$[0].stock").isEqualTo(40)
-                .jsonPath("$[1].branchName").isEqualTo("South")
-                .jsonPath("$[1].productId").isEqualTo(pizza.toString())
-                .jsonPath("$[1].branchId").isEqualTo(south.toString());
+                .jsonPath("$.franchises[0].id").isEqualTo(franchiseId.toString())
+                .jsonPath("$.franchises[0].branches.length()").isEqualTo(3)
+                .jsonPath("$.franchises[0].branches[0].name").isEqualTo("Empty")
+                .jsonPath("$.franchises[0].branches[0].products.length()").isEqualTo(0)
+                .jsonPath("$.franchises[0].branches[1].id").isEqualTo(north.toString())
+                .jsonPath("$.franchises[0].branches[1].name").isEqualTo("North")
+                .jsonPath("$.franchises[0].branches[1].products.length()").isEqualTo(2)
+                .jsonPath("$.franchises[0].branches[1].products[0].name").isEqualTo("Burger")
+                .jsonPath("$.franchises[0].branches[1].products[0].stock").isEqualTo(40)
+                .jsonPath("$.franchises[0].branches[1].products[1].name").isEqualTo("Fries")
+                .jsonPath("$.franchises[0].branches[1].products[1].stock").isEqualTo(10)
+                .jsonPath("$.franchises[0].branches[2].id").isEqualTo(south.toString())
+                .jsonPath("$.franchises[0].branches[2].products.length()").isEqualTo(2)
+                .jsonPath("$.franchises[0].branches[2].products[0].name").isEqualTo("Pizza")
+                .jsonPath("$.franchises[0].branches[2].products[1].name").isEqualTo("Salad");
 
         client.get().uri(API + "/franchises/{franchiseId}/products/top-stock", UUID.randomUUID())
                 .exchange()
                 .expectStatus().isNotFound();
+    }
+
+    @Test
+    void maxStock_returnsProductsFromHighestToLowestStockWithoutAnId() {
+        UUID franchiseId = newFranchise();
+        UUID north = post("/franchises/{franchiseId}/branches", Map.of("name", "North"), franchiseId);
+        post("/branches/{branchId}/products", Map.of("name", "Fries", "stock", 10), north);
+        post("/branches/{branchId}/products", Map.of("name", "Burger", "stock", 40), north);
+
+        // Otras pruebas comparten la base: se pide el máximo de página y se busca esta franquicia
+        client.get().uri(API + "/franchises/products/max-stock?size=100")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.franchises[?(@.id == '" + franchiseId + "')].branches[0].name").isEqualTo("North")
+                .jsonPath("$.franchises[?(@.id == '" + franchiseId + "')].branches[0].products.length()").isEqualTo(2)
+                .jsonPath("$.franchises[?(@.id == '" + franchiseId + "')].branches[0].products[0].name").isEqualTo("Burger")
+                .jsonPath("$.franchises[?(@.id == '" + franchiseId + "')].branches[0].products[0].stock").isEqualTo(40)
+                .jsonPath("$.franchises[?(@.id == '" + franchiseId + "')].branches[0].products[1].name").isEqualTo("Fries");
     }
 
     @Test

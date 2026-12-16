@@ -41,11 +41,13 @@ class ParentReferencesIntegrationTest {
     private ReactiveMongoTemplate mongoTemplate;
 
     private Franchise newFranchise() {
-        return franchiseRepositoryPort.create(new Franchise(UUID.randomUUID(), "franchise-" + UUID.randomUUID())).block();
+        return franchiseRepositoryPort.create(
+                Franchise.builder().id(UUID.randomUUID()).name("franchise-" + UUID.randomUUID()).build()).block();
     }
 
     private Branch newBranch(UUID franchiseId, String name) {
-        return branchRepositoryPort.create(new Branch(UUID.randomUUID(), franchiseId, name)).block();
+        return branchRepositoryPort.create(
+                Branch.builder().id(UUID.randomUUID()).franchiseId(franchiseId).name(name).build()).block();
     }
 
     private Mono<Product> createProduct(UUID branchId, String name) {

@@ -17,9 +17,9 @@ public class FranchisePersistenceMapper implements PersistenceMapper<Franchise, 
 
     @Override
     public Franchise toDomain(FranchiseDocument document) {
-        return new Franchise(
-                document.getId(),
-                document.getName()
-        );
+        return Franchise.builder()
+                .id(document.getId())
+                .name(document.getName())
+                .build();
     }
 }

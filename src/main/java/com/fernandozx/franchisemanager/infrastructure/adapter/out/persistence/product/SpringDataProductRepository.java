@@ -13,8 +13,8 @@ public interface SpringDataProductRepository extends ReactiveMongoRepository<Pro
 
     Mono<Boolean> existsByBranchId(UUID branchId);
 
-    /** Usa el índice {branchId, stock desc} (migración _0005). */
-    Mono<ProductDocument> findFirstByBranchIdOrderByStockDescNameAsc(UUID branchId);
+    /** Usa el índice {branchId, stock desc, name} (migración _0005): sin ordenar en memoria. */
+    Flux<ProductDocument> findByBranchIdOrderByStockDescNameAsc(UUID branchId);
 
     /** Borrado derivado que devuelve cuántos documentos eliminó (0 o 1), a diferencia de {@code deleteById}. */
     Mono<Long> removeById(UUID id);

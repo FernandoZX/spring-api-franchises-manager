@@ -82,7 +82,11 @@ public class BranchService implements CreateBranchUseCase, UpdateBranchUseCase, 
     public Mono<Branch> updateBranch(UUID branchId, Branch branch) {
         // Solo el nombre es editable: id y franquicia se conservan de lo persistido
         return getBranch(branchId)
-                .map(existing -> new Branch(existing.getId(), existing.getFranchiseId(), branch.getName()))
+                .map(existing -> Branch.builder()
+                        .id(existing.getId())
+                        .franchiseId(existing.getFranchiseId())
+                        .name(branch.getName())
+                        .build())
                 .flatMap(branchRepositoryPort::save);
     }
 

@@ -18,10 +18,10 @@ public class BranchPersistenceMapper implements PersistenceMapper<Branch, Branch
 
     @Override
     public Branch toDomain(BranchDocument document) {
-        return new Branch(
-                document.getId(),
-                document.getFranchiseId(),
-                document.getName()
-        );
+        return Branch.builder()
+                .id(document.getId())
+                .franchiseId(document.getFranchiseId())
+                .name(document.getName())
+                .build();
     }
 }

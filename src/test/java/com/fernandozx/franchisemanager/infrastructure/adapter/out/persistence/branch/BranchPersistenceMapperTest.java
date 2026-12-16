@@ -14,7 +14,7 @@ class BranchPersistenceMapperTest {
 
     @Test
     void roundTrip_keepsIdFranchiseIdAndName() {
-        Branch branch = new Branch(UUID.randomUUID(), UUID.randomUUID(), "Main");
+        Branch branch = Branch.builder().id(UUID.randomUUID()).franchiseId(UUID.randomUUID()).name("Main").build();
 
         BranchDocument document = mapper.toDocument(branch);
         Branch result = mapper.toDomain(document);
@@ -29,8 +29,8 @@ class BranchPersistenceMapperTest {
     void lists_areMappedElementByElement() {
         UUID franchiseId = UUID.randomUUID();
         List<Branch> branches = List.of(
-                new Branch(UUID.randomUUID(), franchiseId, "A"),
-                new Branch(UUID.randomUUID(), franchiseId, "B"));
+                Branch.builder().id(UUID.randomUUID()).franchiseId(franchiseId).name("A").build(),
+                Branch.builder().id(UUID.randomUUID()).franchiseId(franchiseId).name("B").build());
 
         assertThat(mapper.toDomains(mapper.toDocuments(branches)))
                 .extracting(Branch::getName)

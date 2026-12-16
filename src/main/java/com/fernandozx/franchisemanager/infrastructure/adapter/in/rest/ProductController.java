@@ -54,10 +54,24 @@ public class ProductController {
         return deleteProductUseCase.deleteProductFromBranch(branchId, productId);
     }
 
-    /** Por cada sucursal de la franquicia, su producto con más stock. */
+    /** La franquicia con sus sucursales, cada una con su producto de más stock. */
     @GetMapping("/franchises/{franchiseId}/products/top-stock")
-    public Flux<TopStockProductResponse> topStockByFranchise(@PathVariable UUID franchiseId) {
+    public Mono<TopStockProductResponse> topStockByFranchise(@PathVariable UUID franchiseId) {
         return getTopStockProductsUseCase.getTopStockProductsByFranchise(franchiseId)
+                .map(productRestMapper::toResponse);
+    }
+
+    /**
+     * Sin id de franquicia: una página de franquicias (orden por nombre), cada una con sus sucursales
+     * y el producto de más stock de cada sucursal.
+     */
+    @GetMapping("/franchises/products/max-stock")
+    public Mono<TopStockProductResponse> maxStock(
+            @RequestParam(defaultValue = "0") @Min(value = 0, message = "page cannot be negative") int page,
+            @RequestParam(defaultValue = "20") @Min(value = 1, message = "size must be at least 1")
+            @Max(value = 100, message = "size cannot exceed 100") int size) {
+        return getTopStockProductsUseCase.getTopStockProducts(page, size)
+                .collectList()
                 .map(productRestMapper::toResponse);
     }
 
