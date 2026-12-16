@@ -1,9 +1,8 @@
 package com.fernandozx.franchisemanager.application.port.in.franchise;
 
 import com.fernandozx.franchisemanager.domain.model.Franchise;
-
-import java.util.List;
+import reactor.core.publisher.Flux;
 
 public interface ListFranchiseUseCase {
-    List<Franchise> getFranchises();
+    Flux<Franchise> getFranchises();
 }

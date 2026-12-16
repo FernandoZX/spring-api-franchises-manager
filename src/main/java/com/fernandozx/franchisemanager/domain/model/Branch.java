@@ -2,9 +2,9 @@ package com.fernandozx.franchisemanager.domain.model;
 
 import lombok.*;
 
-import java.util.List;
 import java.util.UUID;
 
+/** Sucursal de una franquicia. Sus productos viven aparte y la referencian por {@code branchId}. */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -15,7 +15,7 @@ public class Branch {
     @EqualsAndHashCode.Include
     private UUID id;
 
-    private String name;
+    private UUID franchiseId;
 
-    private List<Product> products;
+    private String name;
 }

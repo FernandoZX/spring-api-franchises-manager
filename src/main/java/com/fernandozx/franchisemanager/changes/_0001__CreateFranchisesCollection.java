@@ -1,6 +1,6 @@
 package com.fernandozx.franchisemanager.changes;
 
-import com.fernandozx.franchisemanager.infraestructure.config.TargetSystems;
+import com.fernandozx.franchisemanager.infrastructure.config.TargetSystems;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.model.CreateCollectionOptions;
 import com.mongodb.client.model.IndexOptions;
@@ -16,7 +16,7 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import java.util.List;
 
 /**
- * Creates the franchises collection: { _id: ObjectId, name: String }.
+ * Creates the franchises collection: { _id: UUID (binData), name: String }.
  * Not transactional because it only performs schema (DDL) operations.
  */
 @TargetSystem(id = TargetSystems.MONGODB_TARGET_SYSTEM)
@@ -30,7 +30,7 @@ public class _0001__CreateFranchisesCollection {
         Document schema = new Document("bsonType", "object")
                 .append("required", List.of("_id", "name"))
                 .append("properties", new Document()
-                        .append("_id", new Document("bsonType", "objectId"))
+                        .append("_id", new Document("bsonType", "binData"))
                         .append("name", new Document("bsonType", "string")));
 
         mongoTemplate.getDb().createCollection(COLLECTION, new CreateCollectionOptions()

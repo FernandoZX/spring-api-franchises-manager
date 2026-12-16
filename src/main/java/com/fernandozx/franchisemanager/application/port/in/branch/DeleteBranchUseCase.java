@@ -1,7 +1,14 @@
 package com.fernandozx.franchisemanager.application.port.in.branch;
 
+import reactor.core.publisher.Mono;
+
 import java.util.UUID;
 
 public interface DeleteBranchUseCase {
-    boolean deleteBranch(UUID id);
+
+    /** Emite {@code ResourceHasDependentsException} si la sucursal aún tiene productos. */
+    Mono<Void> deleteBranch(UUID id);
+
+    /** Como {@link #deleteBranch}, pero exige que la sucursal pertenezca a la franquicia. */
+    Mono<Void> deleteBranchFromFranchise(UUID franchiseId, UUID branchId);
 }

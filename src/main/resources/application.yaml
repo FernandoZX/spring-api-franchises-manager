@@ -8,3 +8,11 @@ spring:
     # Las credenciales van dentro de la URI
     uri: ${MONGODB_URI}
     database: ${MONGODB_DATABASE:franchise_manager}
+    representation:
+      # UUID como binData subtipo 4, igual que el esquema de las migraciones
+      uuid: standard
+
+app:
+  seed:
+    # Carga franquicias de prueba al arrancar (solo desarrollo). Es idempotente.
+    enabled: ${SEED_ENABLED:false}

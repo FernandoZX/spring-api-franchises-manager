@@ -1,0 +1,84 @@
+package com.fernandozx.franchisemanager.infrastructure.adapter.in.rest;
+
+import com.fernandozx.franchisemanager.application.port.in.product.*;
+import com.fernandozx.franchisemanager.infrastructure.adapter.in.rest.dto.*;
+import com.fernandozx.franchisemanager.infrastructure.adapter.in.rest.mapper.ProductRestMapper;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+import java.util.UUID;
+
+/**
+ * Crear y listar cuelgan de la sucursal ({@code /branches/{branchId}/products});
+ * leer, editar y borrar operan sobre el producto por su id ({@code /products/{id}}).
+ */
+@RestController
+@RequestMapping("/api/v1")
+@RequiredArgsConstructor
+public class ProductController {
+
+    private final CreateProductUseCase createProductUseCase;
+    private final UpdateProductUseCase updateProductUseCase;
+    private final DeleteProductUseCase deleteProductUseCase;
+    private final GetProductUseCase getProductUseCase;
+    private final ListProductUseCase listProductUseCase;
+    private final GetTopStockProductsUseCase getTopStockProductsUseCase;
+    private final ProductRestMapper productRestMapper;
+
+    @PostMapping("/branches/{branchId}/products")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Mono<ProductResponse> create(@PathVariable UUID branchId,
+                                        @Valid @RequestBody ProductRequest request) {
+        return createProductUseCase.createProduct(productRestMapper.toDomain(branchId, request))
+                .map(productRestMapper::toResponse);
+    }
+
+    @GetMapping("/branches/{branchId}/products")
+    public Flux<ProductResponse> listByBranch(@PathVariable UUID branchId) {
+        return listProductUseCase.getProductsByBranch(branchId)
+                .map(productRestMapper::toResponse);
+    }
+
+    @DeleteMapping("/branches/{branchId}/products/{productId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public Mono<Void> deleteFromBranch(@PathVariable UUID branchId, @PathVariable UUID productId) {
+        return deleteProductUseCase.deleteProductFromBranch(branchId, productId);
+    }
+
+    /** Por cada sucursal de la franquicia, su producto con más stock. */
+    @GetMapping("/franchises/{franchiseId}/products/top-stock")
+    public Flux<TopStockProductResponse> topStockByFranchise(@PathVariable UUID franchiseId) {
+        return getTopStockProductsUseCase.getTopStockProductsByFranchise(franchiseId)
+                .map(productRestMapper::toResponse);
+    }
+
+    @GetMapping("/products/{id}")
+    public Mono<ProductResponse> get(@PathVariable UUID id) {
+        return getProductUseCase.getProduct(id)
+                .map(productRestMapper::toResponse);
+    }
+
+    @PutMapping("/products/{id}/name")
+    public Mono<ProductResponse> updateProductName(@PathVariable UUID id,
+                                                   @Valid @RequestBody ProductNameRequest request) {
+        return updateProductUseCase.updateProduct(id, productRestMapper.toDomain(request))
+                .map(productRestMapper::toResponse);
+    }
+
+    @PutMapping("/products/{id}/stock")
+    public Mono<ProductResponse> updateProductStock(@PathVariable UUID id,
+                                        @Valid @RequestBody ProductStockRequest request) {
+        return updateProductUseCase.updateProduct(id, productRestMapper.toDomain(request))
+                .map(productRestMapper::toResponse);
+    }
+
+    @DeleteMapping("/products/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public Mono<Void> delete(@PathVariable UUID id) {
+        return deleteProductUseCase.deleteProduct(id);
+    }
+}

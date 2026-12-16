@@ -1,4 +1,4 @@
-package com.fernandozx.franchisemanager.infraestructure.config;
+package com.fernandozx.franchisemanager.infrastructure.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

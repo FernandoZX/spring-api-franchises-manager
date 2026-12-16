@@ -4,6 +4,7 @@ import lombok.*;
 
 import java.util.UUID;
 
+/** Producto de una sucursal. Su nombre es único dentro de la sucursal ({@code branchId}). */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -14,6 +15,8 @@ public class Product {
     @EqualsAndHashCode.Include
     private UUID id;
 
+    private UUID branchId;
+
     private String name;
-    private int stock;
+    private Integer stock;
 }

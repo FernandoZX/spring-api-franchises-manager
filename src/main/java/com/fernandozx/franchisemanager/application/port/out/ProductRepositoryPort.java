@@ -1,15 +1,21 @@
 package com.fernandozx.franchisemanager.application.port.out;
 
 import com.fernandozx.franchisemanager.domain.model.Product;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
-import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 public interface ProductRepositoryPort {
-    Product save(Product franchise);
-    Product update(UUID id, Product franchise);
-    List<Product> findAll();
-    Optional<Product> findById(UUID id);
-    boolean delete(UUID id);
+    /** Inserta sin reemplazar; emite {@code ProductAlreadyExistsException} si el nombre ya existe en la sucursal. */
+    Mono<Product> create(Product product);
+    /** Guarda el producto; emite {@code ProductAlreadyExistsException} si el nombre choca con otro de la sucursal. */
+    Mono<Product> save(Product product);
+    Flux<Product> findAll();
+    Flux<Product> findByBranchId(UUID branchId);
+    Mono<Boolean> existsByBranchId(UUID branchId);
+    /** El producto de la sucursal con más stock (empate: el primero por nombre); vacío si no tiene productos. */
+    Mono<Product> findTopStockByBranchId(UUID branchId);
+    Mono<Product> findById(UUID id);
+    Mono<Boolean> delete(UUID id);
 }

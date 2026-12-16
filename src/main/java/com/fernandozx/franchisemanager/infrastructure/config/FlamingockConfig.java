@@ -1,4 +1,4 @@
-package com.fernandozx.franchisemanager.infraestructure.config;
+package com.fernandozx.franchisemanager.infrastructure.config;
 
 import io.flamingock.api.annotations.EnableFlamingock;
 import io.flamingock.api.annotations.Stage;

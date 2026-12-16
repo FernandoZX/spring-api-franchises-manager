@@ -1,0 +1,57 @@
+package com.fernandozx.franchisemanager.infrastructure.adapter.out.persistence.franchise;
+
+import com.fernandozx.franchisemanager.application.port.out.FranchiseRepositoryPort;
+import com.fernandozx.franchisemanager.domain.exception.FranchiseAlreadyExistsException;
+import com.fernandozx.franchisemanager.domain.model.Franchise;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Repository;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+import java.util.UUID;
+
+@Repository
+@RequiredArgsConstructor
+public class MongoFranchiseRepositoryAdapter implements FranchiseRepositoryPort {
+
+    private final SpringDataFranchiseRepository springDataFranchiseRepository;
+    private final FranchisePersistenceMapper franchisePersistenceMapper;
+
+    @Override
+    public Mono<Franchise> create(Franchise franchise) {
+        // insert (no save): crear nunca debe reemplazar un documento existente
+        return springDataFranchiseRepository.insert(franchisePersistenceMapper.toDocument(franchise))
+                .map(franchisePersistenceMapper::toDomain)
+                .onErrorMap(DuplicateKeyException.class, ex -> alreadyExists(franchise.getName()));
+    }
+
+    @Override
+    public Mono<Franchise> save(Franchise franchise) {
+        return springDataFranchiseRepository.save(franchisePersistenceMapper.toDocument(franchise))
+                .map(franchisePersistenceMapper::toDomain)
+                .onErrorMap(DuplicateKeyException.class, ex -> alreadyExists(franchise.getName()));
+    }
+
+    @Override
+    public Flux<Franchise> findAll() {
+        return springDataFranchiseRepository.findAll()
+                .map(franchisePersistenceMapper::toDomain);
+    }
+
+    @Override
+    public Mono<Franchise> findById(UUID id) {
+        return springDataFranchiseRepository.findById(id)
+                .map(franchisePersistenceMapper::toDomain);
+    }
+
+    @Override
+    public Mono<Boolean> deleteById(UUID id) {
+        return springDataFranchiseRepository.removeById(id)
+                .map(deleted -> deleted > 0);
+    }
+
+    private FranchiseAlreadyExistsException alreadyExists(String name) {
+        return new FranchiseAlreadyExistsException("Franchise with name '" + name + "' already exists");
+    }
+}

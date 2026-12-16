@@ -1,15 +1,28 @@
 package com.fernandozx.franchisemanager.application.port.out;
 
 import com.fernandozx.franchisemanager.domain.model.Franchise;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
-import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
+/**
+ * Puerto de salida de persistencia de franquicias. Solo operaciones de almacenamiento:
+ * las reglas de negocio (existencia, qué campos cambian) viven en los casos de uso.
+ */
 public interface FranchiseRepositoryPort {
-    Franchise save(Franchise franchise);
-    Franchise update(UUID id, Franchise franchise);
-    List<Franchise> findAll();
-    Optional<Franchise> findById(UUID id);
-    boolean delete(UUID id);
+
+    /** Inserta sin reemplazar nunca; emite {@code FranchiseAlreadyExistsException} si el nombre ya existe. */
+    Mono<Franchise> create(Franchise franchise);
+
+    /** Guarda el agregado completo; emite {@code FranchiseAlreadyExistsException} si el nombre choca con otro. */
+    Mono<Franchise> save(Franchise franchise);
+
+    /** Emite vacío si no existe. */
+    Mono<Franchise> findById(UUID id);
+
+    Flux<Franchise> findAll();
+
+    /** Emite {@code true} si borró la franquicia, {@code false} si no existía. */
+    Mono<Boolean> deleteById(UUID id);
 }

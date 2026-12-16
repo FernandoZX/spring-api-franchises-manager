@@ -1,0 +1,25 @@
+package com.fernandozx.franchisemanager.infrastructure.adapter.out.persistence.franchise;
+
+import com.fernandozx.franchisemanager.domain.model.Franchise;
+import com.fernandozx.franchisemanager.infrastructure.adapter.out.mapper.PersistenceMapper;
+import org.springframework.stereotype.Component;
+
+@Component
+public class FranchisePersistenceMapper implements PersistenceMapper<Franchise, FranchiseDocument> {
+
+    @Override
+    public FranchiseDocument toDocument(Franchise franchise) {
+        return FranchiseDocument.builder()
+                .id(franchise.getId())
+                .name(franchise.getName())
+                .build();
+    }
+
+    @Override
+    public Franchise toDomain(FranchiseDocument document) {
+        return new Franchise(
+                document.getId(),
+                document.getName()
+        );
+    }
+}
