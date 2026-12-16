@@ -43,7 +43,7 @@ Tomadas de `build.gradle.kts`:
    | `MONGODB_PASSWORD` | Clave del usuario root |
    | `MONGODB_DATABASE` | Nombre de la base de datos (por defecto `franchise_manager`) |
    | `MONGODB_URI` | URI de conexión, con usuario y clave dentro y `authSource=admin` |
-   | `SEED_ENABLED` | `true` carga 15 franquicias de prueba al arrancar (por defecto `false`) |
+   | `SEED_ENABLED` | `true` carga franquicias, sucursales y productos de prueba al arrancar (por defecto `false`) |
 
    El usuario y la clave de `MONGODB_URI` deben ser los mismos de `MONGODB_USERNAME` y `MONGODB_PASSWORD`.
    Si la clave tiene caracteres especiales, codifícalos (URL encoding) dentro de la URI.
@@ -82,7 +82,7 @@ Para detenerlo: `docker compose --profile app down`.
 
 ### Datos de prueba
 
-Con `SEED_ENABLED=true` se crean 15 franquicias al arrancar. Es idempotente: las que ya existen se omiten, así que se puede dejar activado en cada arranque.
+Con `SEED_ENABLED=true` se cargan al arrancar, en este orden: 15 franquicias, 2 sucursales por franquicia (`Sucursal Centro` y `Sucursal Norte`, 30 en total) y 3 productos por sucursal (90 en total, con stock distinto dentro de cada sucursal). Es idempotente: lo que ya existe se omite, así que se puede dejar activado en cada arranque.
 
 ## Endpoints
 
