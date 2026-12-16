@@ -65,6 +65,13 @@ public class ProductService implements CreateProductUseCase, UpdateProductUseCas
     }
 
     @Override
+    public Flux<Product> getProductsByBranch(UUID branchId, int page, int size) {
+        // Distingue "sucursal sin productos" (vacío) de "sucursal inexistente" (404)
+        return requireBranch(branchId)
+                .thenMany(Flux.defer(() -> productRepositoryPort.findByBranchId(branchId, page, size)));
+    }
+
+    @Override
     public Mono<Product> updateProduct(UUID id, Product product) {
         // Actualización parcial: solo cambian los campos informados (no nulos).
         // Id y sucursal siempre se conservan de lo persistido.

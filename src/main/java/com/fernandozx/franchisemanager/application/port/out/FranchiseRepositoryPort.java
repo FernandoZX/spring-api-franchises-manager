@@ -21,6 +21,10 @@ public interface FranchiseRepositoryPort {
     /** Emite vacío si no existe. */
     Mono<Franchise> findById(UUID id);
 
+    /** Una página ordenada por nombre (orden estable entre páginas). {@code page} empieza en 0. */
+    Flux<Franchise> findAll(int page, int size);
+
+    /** Todas las franquicias sin paginar. */
     Flux<Franchise> findAll();
 
     /** Emite {@code true} si borró la franquicia, {@code false} si no existía. */

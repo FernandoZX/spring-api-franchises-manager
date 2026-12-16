@@ -72,6 +72,13 @@ public class BranchService implements CreateBranchUseCase, UpdateBranchUseCase, 
     }
 
     @Override
+    public Flux<Branch> getBranchesByFranchise(UUID franchiseId, int page, int size) {
+        // Distingue "franquicia sin sucursales" (vacío) de "franquicia inexistente" (404)
+        return requireFranchise(franchiseId)
+                .thenMany(Flux.defer(() -> branchRepositoryPort.findByFranchiseId(franchiseId, page,size)));
+    }
+
+    @Override
     public Mono<Branch> updateBranch(UUID branchId, Branch branch) {
         // Solo el nombre es editable: id y franquicia se conservan de lo persistido
         return getBranch(branchId)

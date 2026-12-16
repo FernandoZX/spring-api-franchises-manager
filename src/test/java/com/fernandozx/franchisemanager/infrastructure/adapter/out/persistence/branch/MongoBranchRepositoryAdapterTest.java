@@ -7,6 +7,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -15,6 +17,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -118,6 +121,32 @@ class MongoBranchRepositoryAdapterTest {
 
         StepVerifier.create(adapter.findByFranchiseId(franchiseId).map(Branch::getName))
                 .expectNext("A", "B")
+                .verifyComplete();
+    }
+
+    @Test
+    void findByFranchiseIdPaged_requestsPageSortedByNameAndMapsDocuments() {
+        when(springDataRepository.findByFranchiseIdOrderByNameAsc(eq(franchiseId), any(Pageable.class)))
+                .thenReturn(Flux.just(document("A"), document("B")));
+
+        StepVerifier.create(adapter.findByFranchiseId(franchiseId, 1, 10).map(Branch::getName))
+                .expectNext("A", "B")
+                .verifyComplete();
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(springDataRepository).findByFranchiseIdOrderByNameAsc(eq(franchiseId), captor.capture());
+        Pageable pageable = captor.getValue();
+        assertThat(pageable.getPageNumber()).isEqualTo(1);
+        assertThat(pageable.getPageSize()).isEqualTo(10);
+        assertThat(pageable.getSort()).isEqualTo(Sort.by("name"));
+    }
+
+    @Test
+    void findByFranchiseIdPaged_completesEmptyWhenPageHasNoData() {
+        when(springDataRepository.findByFranchiseIdOrderByNameAsc(eq(franchiseId), any(Pageable.class)))
+                .thenReturn(Flux.empty());
+
+        StepVerifier.create(adapter.findByFranchiseId(franchiseId, 9, 20))
                 .verifyComplete();
     }
 

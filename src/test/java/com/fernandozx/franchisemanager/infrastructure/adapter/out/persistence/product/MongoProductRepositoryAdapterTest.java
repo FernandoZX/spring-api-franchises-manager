@@ -9,6 +9,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -17,6 +19,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -124,6 +127,32 @@ class MongoProductRepositoryAdapterTest {
 
         StepVerifier.create(adapter.findAll().map(Product::getName))
                 .expectNext("A", "B")
+                .verifyComplete();
+    }
+
+    @Test
+    void findByBranchIdPaged_requestsPageSortedByNameAndMapsDocuments() {
+        when(springDataRepository.findByBranchIdOrderByNameAsc(eq(branchId), any(Pageable.class)))
+                .thenReturn(Flux.just(document("A", 1), document("B", 2)));
+
+        StepVerifier.create(adapter.findByBranchId(branchId, 1, 10).map(Product::getName))
+                .expectNext("A", "B")
+                .verifyComplete();
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(springDataRepository).findByBranchIdOrderByNameAsc(eq(branchId), captor.capture());
+        Pageable pageable = captor.getValue();
+        assertThat(pageable.getPageNumber()).isEqualTo(1);
+        assertThat(pageable.getPageSize()).isEqualTo(10);
+        assertThat(pageable.getSort()).isEqualTo(Sort.by("name"));
+    }
+
+    @Test
+    void findByBranchIdPaged_completesEmptyWhenPageHasNoData() {
+        when(springDataRepository.findByBranchIdOrderByNameAsc(eq(branchId), any(Pageable.class)))
+                .thenReturn(Flux.empty());
+
+        StepVerifier.create(adapter.findByBranchId(branchId, 9, 20))
                 .verifyComplete();
     }
 

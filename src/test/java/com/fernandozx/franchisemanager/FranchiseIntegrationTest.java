@@ -15,8 +15,12 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -63,6 +67,49 @@ class FranchiseIntegrationTest {
         return UUID.fromString(id);
     }
 
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> page(String query) {
+        return client.get().uri(BASE + "?" + query)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBodyList(Map.class)
+                .returnResult()
+                .getResponseBody()
+                .stream()
+                .map(item -> (Map<String, Object>) item)
+                .toList();
+    }
+
+    @Test
+    void list_paginatesSortedByNameWithoutOverlap() {
+        for (int i = 0; i < 3; i++) {
+            create(uniqueName());
+        }
+
+        List<Map<String, Object>> first = page("page=0&size=2");
+        List<Map<String, Object>> second = page("page=1&size=2");
+
+        assertThat(first).hasSize(2);
+        assertThat(second).isNotEmpty().hasSizeLessThanOrEqualTo(2);
+
+        // Orden estable por nombre: dentro de la página y entre páginas consecutivas
+        List<String> names = Stream.concat(first.stream(), second.stream())
+                .map(item -> (String) item.get("name"))
+                .toList();
+        assertThat(names).isSorted();
+
+        // Ninguna franquicia aparece en dos páginas
+        Set<Object> firstIds = first.stream().map(item -> item.get("id")).collect(Collectors.toSet());
+        assertThat(second).extracting(item -> item.get("id")).doesNotContainAnyElementsOf(firstIds);
+    }
+
+    @Test
+    void list_returns400ForSizeAboveLimit() {
+        client.get().uri(BASE + "?size=101")
+                .exchange()
+                .expectStatus().isBadRequest();
+    }
+
     @Test
     void fullLifecycle_createGetUpdateListDelete() {
         String name = uniqueName();
@@ -85,7 +132,8 @@ class FranchiseIntegrationTest {
                 .jsonPath("$.id").isEqualTo(id.toString())
                 .jsonPath("$.name").isEqualTo(renamed);
 
-        client.get().uri(BASE)
+        // size=100 (el máximo): otras pruebas comparten la base y la página por defecto es de 20
+        client.get().uri(BASE + "?size=100")
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()

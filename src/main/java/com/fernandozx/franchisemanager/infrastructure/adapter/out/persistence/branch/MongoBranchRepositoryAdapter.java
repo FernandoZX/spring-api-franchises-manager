@@ -3,6 +3,9 @@ package com.fernandozx.franchisemanager.infrastructure.adapter.out.persistence.b
 import com.fernandozx.franchisemanager.application.port.out.BranchRepositoryPort;
 import com.fernandozx.franchisemanager.domain.model.Branch;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -38,6 +41,13 @@ public class MongoBranchRepositoryAdapter implements BranchRepositoryPort {
     @Override
     public Flux<Branch> findByFranchiseId(UUID franchiseId) {
         return springDataBranchRepository.findByFranchiseIdOrderByNameAsc(franchiseId)
+                .map(branchPersistenceMapper::toDomain);
+    }
+
+    @Override
+    public Flux<Branch> findByFranchiseId(UUID franchiseId, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size, Sort.by("name"));
+        return springDataBranchRepository.findByFranchiseIdOrderByNameAsc(franchiseId, pageable)
                 .map(branchPersistenceMapper::toDomain);
     }
 

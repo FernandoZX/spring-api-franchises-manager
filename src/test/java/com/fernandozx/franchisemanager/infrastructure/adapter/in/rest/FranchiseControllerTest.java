@@ -8,6 +8,8 @@ import com.fernandozx.franchisemanager.domain.model.Franchise;
 import com.fernandozx.franchisemanager.infrastructure.adapter.in.rest.advice.GlobalExceptionHandler;
 import com.fernandozx.franchisemanager.infrastructure.adapter.in.rest.mapper.FranchiseRestMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
 import org.springframework.context.annotation.Import;
@@ -17,12 +19,12 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -97,8 +99,8 @@ class FranchiseControllerTest {
     }
 
     @Test
-    void list_returnsAllFranchises() {
-        when(listFranchiseUseCase.getFranchises())
+    void list_usesDefaultPageAndSizeWhenNotProvided() {
+        when(listFranchiseUseCase.getFranchises(0, 20))
                 .thenReturn(Flux.just(franchise("A"), franchise("B")));
 
         webTestClient.get().uri(BASE)
@@ -108,17 +110,42 @@ class FranchiseControllerTest {
                 .jsonPath("$.length()").isEqualTo(2)
                 .jsonPath("$[0].name").isEqualTo("A")
                 .jsonPath("$[1].name").isEqualTo("B");
+
+        verify(listFranchiseUseCase).getFranchises(0, 20);
     }
 
     @Test
-    void list_returnsEmptyArrayWhenNoData() {
-        when(listFranchiseUseCase.getFranchises()).thenReturn(Flux.empty());
+    void list_passesRequestedPageAndSize() {
+        when(listFranchiseUseCase.getFranchises(3, 5)).thenReturn(Flux.just(franchise("A")));
+
+        webTestClient.get().uri(BASE + "?page=3&size=5")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.length()").isEqualTo(1);
+
+        verify(listFranchiseUseCase).getFranchises(3, 5);
+    }
+
+    @Test
+    void list_returnsEmptyArrayWhenPageHasNoData() {
+        when(listFranchiseUseCase.getFranchises(0, 20)).thenReturn(Flux.empty());
 
         webTestClient.get().uri(BASE)
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.length()").isEqualTo(0);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"page=-1", "size=0", "size=101", "page=abc"})
+    void list_returns400ForInvalidPagination(String query) {
+        webTestClient.get().uri(BASE + "?" + query)
+                .exchange()
+                .expectStatus().isBadRequest();
+
+        verify(listFranchiseUseCase, never()).getFranchises(anyInt(), anyInt());
     }
 
     @Test

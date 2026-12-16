@@ -5,6 +5,8 @@ import com.fernandozx.franchisemanager.infrastructure.adapter.in.rest.dto.Branch
 import com.fernandozx.franchisemanager.infrastructure.adapter.in.rest.dto.BranchResponse;
 import com.fernandozx.franchisemanager.infrastructure.adapter.in.rest.mapper.BranchRestMapper;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -38,8 +40,11 @@ public class BranchController {
     }
 
     @GetMapping("/franchises/{franchiseId}/branches")
-    public Flux<BranchResponse> listByFranchise(@PathVariable UUID franchiseId) {
-        return listBranchUseCase.getBranchesByFranchise(franchiseId)
+    public Flux<BranchResponse> listByFranchise(@PathVariable UUID franchiseId,
+                                                @RequestParam(defaultValue = "0") @Min(value = 0, message = "page cannot be negative") int page,
+                                                @RequestParam(defaultValue = "20") @Min(value = 1, message = "size must be at least 1")
+                                                    @Max(value = 100, message = "size cannot exceed 100") int size) {
+        return listBranchUseCase.getBranchesByFranchise(franchiseId, page, size)
                 .map(branchRestMapper::toResponse);
     }
 

@@ -5,6 +5,9 @@ import com.fernandozx.franchisemanager.domain.exception.ProductAlreadyExistsExce
 import com.fernandozx.franchisemanager.domain.model.Product;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -42,6 +45,13 @@ public class MongoProductRepositoryAdapter implements ProductRepositoryPort {
     @Override
     public Flux<Product> findByBranchId(UUID branchId) {
         return springDataProductRepository.findByBranchIdOrderByNameAsc(branchId)
+                .map(productPersistenceMapper::toDomain);
+    }
+
+    @Override
+    public Flux<Product> findByBranchId(UUID branchId, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size, Sort.by("name"));
+        return springDataProductRepository.findByBranchIdOrderByNameAsc(branchId, pageable)
                 .map(productPersistenceMapper::toDomain);
     }
 

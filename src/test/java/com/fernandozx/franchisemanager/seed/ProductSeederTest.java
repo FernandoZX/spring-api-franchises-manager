@@ -45,7 +45,7 @@ class ProductSeederTest {
     private final UUID branchId = UUID.randomUUID();
 
     private void franchiseWithBranch(String franchiseName, String branchName) {
-        when(listFranchiseUseCase.getFranchises())
+        when(listFranchiseUseCase.getAllFranchises())
                 .thenReturn(Flux.just(Franchise.builder().id(franchiseId).name(franchiseName).build()));
         when(listBranchUseCase.getBranchesByFranchise(franchiseId))
                 .thenReturn(Flux.just(Branch.builder().id(branchId).franchiseId(franchiseId).name(branchName).build()));
@@ -114,7 +114,7 @@ class ProductSeederTest {
 
     @Test
     void seed_ignoresFranchisesThatAreNotSeedData() {
-        when(listFranchiseUseCase.getFranchises())
+        when(listFranchiseUseCase.getAllFranchises())
                 .thenReturn(Flux.just(Franchise.builder().id(franchiseId).name("Franquicia Propia").build()));
 
         StepVerifier.create(seeder.seed())

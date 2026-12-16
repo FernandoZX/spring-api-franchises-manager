@@ -22,6 +22,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -112,6 +113,40 @@ class BranchServiceTest {
                 .verify();
 
         verify(branchRepositoryPort, never()).findByFranchiseId(any());
+    }
+
+    @Test
+    void getBranchesByFranchisePaged_delegatesPageAndSizeToRepository() {
+        franchiseExists();
+        when(branchRepositoryPort.findByFranchiseId(franchiseId, 2, 5))
+                .thenReturn(Flux.just(branch(UUID.randomUUID(), franchiseId, "A"), branch(UUID.randomUUID(), franchiseId, "B")));
+
+        StepVerifier.create(service.getBranchesByFranchise(franchiseId, 2, 5).map(Branch::getName))
+                .expectNext("A", "B")
+                .verifyComplete();
+
+        verify(branchRepositoryPort).findByFranchiseId(franchiseId, 2, 5);
+        verify(branchRepositoryPort, never()).findByFranchiseId(franchiseId);
+    }
+
+    @Test
+    void getBranchesByFranchisePaged_completesEmptyWhenPageHasNoData() {
+        franchiseExists();
+        when(branchRepositoryPort.findByFranchiseId(franchiseId, 9, 20)).thenReturn(Flux.empty());
+
+        StepVerifier.create(service.getBranchesByFranchise(franchiseId, 9, 20))
+                .verifyComplete();
+    }
+
+    @Test
+    void getBranchesByFranchisePaged_failsWhenFranchiseDoesNotExist() {
+        when(franchiseRepositoryPort.findById(franchiseId)).thenReturn(Mono.empty());
+
+        StepVerifier.create(service.getBranchesByFranchise(franchiseId, 0, 20))
+                .expectError(FranchiseNotFoundException.class)
+                .verify();
+
+        verify(branchRepositoryPort, never()).findByFranchiseId(any(), anyInt(), anyInt());
     }
 
     @Test

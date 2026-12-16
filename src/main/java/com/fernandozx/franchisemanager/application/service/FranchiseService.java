@@ -46,7 +46,12 @@ public class FranchiseService implements CreateFranchiseUseCase, UpdateFranchise
     }
 
     @Override
-    public Flux<Franchise> getFranchises() {
+    public Flux<Franchise> getFranchises(int page, int size) {
+        return franchiseRepositoryPort.findAll(page, size);
+    }
+
+    @Override
+    public Flux<Franchise> getAllFranchises() {
         return franchiseRepositoryPort.findAll();
     }
 

@@ -41,7 +41,7 @@ class SeedersIntegrationTest {
 
     @Test
     void startup_seedsFranchisesBranchesAndProducts() {
-        assertThat(listFranchiseUseCase.getFranchises().collectList().block(TIMEOUT)).hasSize(15);
+        assertThat(listFranchiseUseCase.getAllFranchises().collectList().block(TIMEOUT)).hasSize(15);
 
         var branches = listBranchUseCase.getBranches().collectList().block(TIMEOUT);
         assertThat(branches).hasSize(30);
@@ -66,7 +66,7 @@ class SeedersIntegrationTest {
         context.publishEvent(new ApplicationReadyEvent(
                 new SpringApplication(), new String[0], context, Duration.ZERO));
 
-        assertThat(listFranchiseUseCase.getFranchises().count().block(TIMEOUT)).isEqualTo(15L);
+        assertThat(listFranchiseUseCase.getAllFranchises().count().block(TIMEOUT)).isEqualTo(15L);
         assertThat(listBranchUseCase.getBranches().count().block(TIMEOUT)).isEqualTo(30L);
         assertThat(listProductUseCase.getProducts().count().block(TIMEOUT)).isEqualTo(90L);
     }

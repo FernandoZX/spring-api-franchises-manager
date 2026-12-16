@@ -5,6 +5,9 @@ import com.fernandozx.franchisemanager.domain.exception.FranchiseAlreadyExistsEx
 import com.fernandozx.franchisemanager.domain.model.Franchise;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -31,6 +34,14 @@ public class MongoFranchiseRepositoryAdapter implements FranchiseRepositoryPort 
         return springDataFranchiseRepository.save(franchisePersistenceMapper.toDocument(franchise))
                 .map(franchisePersistenceMapper::toDomain)
                 .onErrorMap(DuplicateKeyException.class, ex -> alreadyExists(franchise.getName()));
+    }
+
+    @Override
+    public Flux<Franchise> findAll(int page, int size) {
+        // Orden por nombre (índice único): sin orden explícito, Mongo puede repetir o saltar documentos entre páginas
+        Pageable pageable = PageRequest.of(page, size, Sort.by("name"));
+        return springDataFranchiseRepository.findAllBy(pageable)
+                .map(franchisePersistenceMapper::toDomain);
     }
 
     @Override

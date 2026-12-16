@@ -9,6 +9,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -117,6 +119,22 @@ class MongoFranchiseRepositoryAdapterTest {
         StepVerifier.create(adapter.findAll().map(Franchise::getName))
                 .expectNext("A", "B")
                 .verifyComplete();
+    }
+
+    @Test
+    void findAllPaged_requestsPageSortedByNameAndMapsDocuments() {
+        when(springDataRepository.findAllBy(any(Pageable.class))).thenReturn(Flux.just(document("A"), document("B")));
+
+        StepVerifier.create(adapter.findAll(2, 5).map(Franchise::getName))
+                .expectNext("A", "B")
+                .verifyComplete();
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(springDataRepository).findAllBy(captor.capture());
+        Pageable pageable = captor.getValue();
+        assertThat(pageable.getPageNumber()).isEqualTo(2);
+        assertThat(pageable.getPageSize()).isEqualTo(5);
+        assertThat(pageable.getSort()).isEqualTo(Sort.by("name"));
     }
 
     @Test

@@ -21,6 +21,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -99,6 +100,40 @@ class ProductServiceTest {
         StepVerifier.create(service.getProductsByBranch(branchId).map(Product::getName))
                 .expectNext("A", "B")
                 .verifyComplete();
+    }
+
+    @Test
+    void getProductsByBranchPaged_delegatesPageAndSizeToRepository() {
+        branchExists();
+        when(productRepositoryPort.findByBranchId(branchId, 2, 5))
+                .thenReturn(Flux.just(product(UUID.randomUUID(), branchId, "A", 1), product(UUID.randomUUID(), branchId, "B", 2)));
+
+        StepVerifier.create(service.getProductsByBranch(branchId, 2, 5).map(Product::getName))
+                .expectNext("A", "B")
+                .verifyComplete();
+
+        verify(productRepositoryPort).findByBranchId(branchId, 2, 5);
+        verify(productRepositoryPort, never()).findByBranchId(branchId);
+    }
+
+    @Test
+    void getProductsByBranchPaged_completesEmptyWhenPageHasNoData() {
+        branchExists();
+        when(productRepositoryPort.findByBranchId(branchId, 9, 20)).thenReturn(Flux.empty());
+
+        StepVerifier.create(service.getProductsByBranch(branchId, 9, 20))
+                .verifyComplete();
+    }
+
+    @Test
+    void getProductsByBranchPaged_failsWhenBranchDoesNotExist() {
+        when(branchRepositoryPort.findById(branchId)).thenReturn(Mono.empty());
+
+        StepVerifier.create(service.getProductsByBranch(branchId, 0, 20))
+                .expectError(BranchNotFoundException.class)
+                .verify();
+
+        verify(productRepositoryPort, never()).findByBranchId(any(), anyInt(), anyInt());
     }
 
     @Test

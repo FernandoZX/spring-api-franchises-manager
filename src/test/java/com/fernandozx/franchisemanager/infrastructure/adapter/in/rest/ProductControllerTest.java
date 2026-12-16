@@ -12,6 +12,8 @@ import com.fernandozx.franchisemanager.domain.model.Product;
 import com.fernandozx.franchisemanager.infrastructure.adapter.in.rest.advice.GlobalExceptionHandler;
 import com.fernandozx.franchisemanager.infrastructure.adapter.in.rest.mapper.ProductRestMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
@@ -27,6 +29,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -132,8 +135,8 @@ class ProductControllerTest {
     }
 
     @Test
-    void listByBranch_returnsProductsOfBranch() {
-        when(listProductUseCase.getProductsByBranch(branchId))
+    void listByBranch_usesDefaultPageAndSizeWhenNotProvided() {
+        when(listProductUseCase.getProductsByBranch(branchId, 0, 20))
                 .thenReturn(Flux.just(product("A", 1), product("B", 2)));
 
         webTestClient.get().uri("/api/v1/branches/{branchId}/products", branchId)
@@ -142,11 +145,48 @@ class ProductControllerTest {
                 .expectBody()
                 .jsonPath("$.length()").isEqualTo(2)
                 .jsonPath("$[1].stock").isEqualTo(2);
+
+        verify(listProductUseCase).getProductsByBranch(branchId, 0, 20);
+    }
+
+    @Test
+    void listByBranch_passesRequestedPageAndSize() {
+        when(listProductUseCase.getProductsByBranch(branchId, 3, 5))
+                .thenReturn(Flux.just(product("A", 1)));
+
+        webTestClient.get().uri("/api/v1/branches/{branchId}/products?page=3&size=5", branchId)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.length()").isEqualTo(1);
+
+        verify(listProductUseCase).getProductsByBranch(branchId, 3, 5);
+    }
+
+    @Test
+    void listByBranch_returnsEmptyArrayWhenPageHasNoData() {
+        when(listProductUseCase.getProductsByBranch(branchId, 0, 20)).thenReturn(Flux.empty());
+
+        webTestClient.get().uri("/api/v1/branches/{branchId}/products", branchId)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.length()").isEqualTo(0);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"page=-1", "size=0", "size=101", "page=abc"})
+    void listByBranch_returns400ForInvalidPagination(String query) {
+        webTestClient.get().uri("/api/v1/branches/{branchId}/products?" + query, branchId)
+                .exchange()
+                .expectStatus().isBadRequest();
+
+        verify(listProductUseCase, never()).getProductsByBranch(any(), anyInt(), anyInt());
     }
 
     @Test
     void listByBranch_returns404WhenBranchDoesNotExist() {
-        when(listProductUseCase.getProductsByBranch(branchId))
+        when(listProductUseCase.getProductsByBranch(branchId, 0, 20))
                 .thenReturn(Flux.error(new BranchNotFoundException(branchId)));
 
         webTestClient.get().uri("/api/v1/branches/{branchId}/products", branchId)

@@ -10,4 +10,5 @@ public interface ListProductUseCase {
 
     /** Productos de una sucursal; emite {@code BranchNotFoundException} si la sucursal no existe. */
     Flux<Product> getProductsByBranch(UUID branchId);
+    Flux<Product> getProductsByBranch(UUID branchId, int page, int size);
 }

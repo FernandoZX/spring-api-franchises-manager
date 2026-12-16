@@ -93,7 +93,7 @@ Todas las rutas cuelgan de `/api/v1`.
 | Método | Ruta | Descripción |
 |---|---|---|
 | `POST` | `/franchises` | Crear franquicia |
-| `GET` | `/franchises` | Listar franquicias |
+| `GET` | `/franchises` | Listar franquicias (paginado) |
 | `GET` | `/franchises/{id}` | Obtener una franquicia |
 | `PUT` | `/franchises/{id}` | Actualizar el nombre |
 | `DELETE` | `/franchises/{id}` | Eliminar franquicia |
@@ -103,7 +103,7 @@ Todas las rutas cuelgan de `/api/v1`.
 | Método | Ruta | Descripción |
 |---|---|---|
 | `POST` | `/franchises/{franchiseId}/branches` | Agregar sucursal a una franquicia |
-| `GET` | `/franchises/{franchiseId}/branches` | Listar las sucursales de una franquicia |
+| `GET` | `/franchises/{franchiseId}/branches` | Listar las sucursales de una franquicia (paginado) |
 | `DELETE` | `/franchises/{franchiseId}/branches/{branchId}` | Eliminar una sucursal de la franquicia |
 | `GET` | `/branches/{id}` | Obtener una sucursal |
 | `PUT` | `/branches/{id}` | Actualizar el nombre |
@@ -114,7 +114,7 @@ Todas las rutas cuelgan de `/api/v1`.
 | Método | Ruta | Descripción |
 |---|---|---|
 | `POST` | `/branches/{branchId}/products` | Agregar producto a una sucursal |
-| `GET` | `/branches/{branchId}/products` | Listar los productos de una sucursal |
+| `GET` | `/branches/{branchId}/products` | Listar los productos de una sucursal (paginado) |
 | `DELETE` | `/branches/{branchId}/products/{productId}` | Eliminar un producto de la sucursal |
 | `GET` | `/products/{id}` | Obtener un producto |
 | `PUT` | `/products/{id}/name` | Actualizar solo el nombre (el stock se conserva) |
@@ -137,13 +137,33 @@ Todas las rutas cuelgan de `/api/v1`.
 { "stock": 42 }
 ```
 
+### Paginación
+
+Los tres listados marcados como "paginado" aceptan estos parámetros de consulta:
+
+| Parámetro | Descripción | Valor por defecto | Valores válidos |
+|---|---|---|---|
+| `page` | Número de página, **empezando en 0** | `0` | 0 o mayor |
+| `size` | Elementos por página | `20` | de 1 a 100 |
+
+- Los resultados se ordenan por `name`.
+- La respuesta es un arreglo JSON con los elementos de esa página; una página sin datos devuelve `[]` con estado `200`.
+- Un `page` o `size` fuera de rango, o que no sea un número, devuelve `400`.
+- Si la franquicia o la sucursal del listado no existe, devuelve `404`.
+
+Ejemplo: la segunda página de 5 franquicias.
+
+```
+GET /api/v1/franchises?page=1&size=5
+```
+
 ### Reglas y códigos de respuesta
 
 - `name` es obligatorio y no puede estar en blanco; `stock` es obligatorio y no puede ser negativo.
 - Los identificadores son UUID.
 - Crear devuelve `201`; eliminar devuelve `204`.
 - `404` si la franquicia, la sucursal o el producto no existen.
-- `400` si la petición no es válida.
+- `400` si la petición no es válida, incluidos los parámetros de paginación fuera de rango.
 - `409` si el nombre ya existe: el nombre de una franquicia es único; el de un producto es único dentro de su sucursal.
 - `409` al eliminar una franquicia o sucursal que todavía tiene elementos dependientes.
 - Los errores se devuelven en formato `ProblemDetail`.

@@ -16,7 +16,6 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
-import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -89,20 +88,33 @@ class FranchiseServiceTest {
     }
 
     @Test
-    void getFranchises_emitsAllFranchises() {
-        when(repositoryPort.findAll())
+    void getFranchises_delegatesPageAndSizeToRepository() {
+        when(repositoryPort.findAll(2, 5))
                 .thenReturn(Flux.just(franchise(UUID.randomUUID(), "A"), franchise(UUID.randomUUID(), "B")));
 
-        StepVerifier.create(service.getFranchises())
+        StepVerifier.create(service.getFranchises(2, 5))
                 .expectNextCount(2)
+                .verifyComplete();
+
+        verify(repositoryPort).findAll(2, 5);
+        verify(repositoryPort, never()).findAll();
+    }
+
+    @Test
+    void getFranchises_completesEmptyWhenPageHasNoData() {
+        when(repositoryPort.findAll(9, 20)).thenReturn(Flux.empty());
+
+        StepVerifier.create(service.getFranchises(9, 20))
                 .verifyComplete();
     }
 
     @Test
-    void getFranchises_completesEmptyWhenNoData() {
-        when(repositoryPort.findAll()).thenReturn(Flux.empty());
+    void getAllFranchises_emitsEveryFranchiseWithoutPaging() {
+        when(repositoryPort.findAll())
+                .thenReturn(Flux.just(franchise(UUID.randomUUID(), "A"), franchise(UUID.randomUUID(), "B")));
 
-        StepVerifier.create(service.getFranchises())
+        StepVerifier.create(service.getAllFranchises())
+                .expectNextCount(2)
                 .verifyComplete();
     }
 

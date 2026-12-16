@@ -46,7 +46,7 @@ public class ProductSeeder {
     }
 
     Mono<Long> seed() {
-        return listFranchiseUseCase.getFranchises()
+        return listFranchiseUseCase.getAllFranchises()
                 .filter(franchise -> FranchiseSeeder.FRANCHISE_NAMES.contains(franchise.getName()))
                 .concatMap(this::seedFranchiseProducts)
                 .reduce(0L, Long::sum);

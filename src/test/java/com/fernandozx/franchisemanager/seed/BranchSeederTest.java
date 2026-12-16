@@ -45,7 +45,7 @@ class BranchSeederTest {
 
     @Test
     void seed_createsAllBranchesForAFranchiseWithoutBranches() {
-        when(listFranchiseUseCase.getFranchises()).thenReturn(Flux.just(franchise("Burger Planet")));
+        when(listFranchiseUseCase.getAllFranchises()).thenReturn(Flux.just(franchise("Burger Planet")));
         when(listBranchUseCase.getBranchesByFranchise(franchiseId)).thenReturn(Flux.empty());
         when(createBranchUseCase.createBranch(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
 
@@ -65,7 +65,7 @@ class BranchSeederTest {
 
     @Test
     void seed_isIdempotentWhenBranchesAlreadyExist() {
-        when(listFranchiseUseCase.getFranchises()).thenReturn(Flux.just(franchise("Burger Planet")));
+        when(listFranchiseUseCase.getAllFranchises()).thenReturn(Flux.just(franchise("Burger Planet")));
         when(listBranchUseCase.getBranchesByFranchise(franchiseId)).thenReturn(Flux.fromIterable(
                 SeedData.BRANCH_NAMES.stream()
                         .map(name -> Branch.builder().id(UUID.randomUUID()).franchiseId(franchiseId).name(name).build())
@@ -81,7 +81,7 @@ class BranchSeederTest {
     @Test
     void seed_createsOnlyTheMissingBranch() {
         String existing = SeedData.BRANCH_NAMES.get(0);
-        when(listFranchiseUseCase.getFranchises()).thenReturn(Flux.just(franchise("Burger Planet")));
+        when(listFranchiseUseCase.getAllFranchises()).thenReturn(Flux.just(franchise("Burger Planet")));
         when(listBranchUseCase.getBranchesByFranchise(franchiseId)).thenReturn(Flux.just(
                 Branch.builder().id(UUID.randomUUID()).franchiseId(franchiseId).name(existing).build()));
         when(createBranchUseCase.createBranch(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
@@ -97,7 +97,7 @@ class BranchSeederTest {
 
     @Test
     void seed_ignoresFranchisesThatAreNotSeedData() {
-        when(listFranchiseUseCase.getFranchises()).thenReturn(Flux.just(franchise("Franquicia Propia")));
+        when(listFranchiseUseCase.getAllFranchises()).thenReturn(Flux.just(franchise("Franquicia Propia")));
 
         StepVerifier.create(seeder.seed())
                 .expectNext(0L)
@@ -108,7 +108,7 @@ class BranchSeederTest {
 
     @Test
     void seed_propagatesUnexpectedErrors() {
-        when(listFranchiseUseCase.getFranchises()).thenReturn(Flux.just(franchise("Burger Planet")));
+        when(listFranchiseUseCase.getAllFranchises()).thenReturn(Flux.just(franchise("Burger Planet")));
         when(listBranchUseCase.getBranchesByFranchise(franchiseId)).thenReturn(Flux.empty());
         when(createBranchUseCase.createBranch(any()))
                 .thenReturn(Mono.error(new IllegalStateException("Mongo down")));

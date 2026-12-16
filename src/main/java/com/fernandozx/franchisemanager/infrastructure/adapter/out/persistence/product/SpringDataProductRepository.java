@@ -1,6 +1,6 @@
 package com.fernandozx.franchisemanager.infrastructure.adapter.out.persistence.product;
 
-import com.fernandozx.franchisemanager.domain.model.Branch;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.mongodb.repository.ReactiveMongoRepository;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -8,8 +8,8 @@ import reactor.core.publisher.Mono;
 import java.util.UUID;
 
 public interface SpringDataProductRepository extends ReactiveMongoRepository<ProductDocument, UUID> {
-
     Flux<ProductDocument> findByBranchIdOrderByNameAsc(UUID branchId);
+    Flux<ProductDocument> findByBranchIdOrderByNameAsc(UUID branchId, Pageable pageable);
 
     Mono<Boolean> existsByBranchId(UUID branchId);
 
