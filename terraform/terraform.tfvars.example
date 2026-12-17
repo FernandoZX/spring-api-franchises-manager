@@ -1,0 +1,27 @@
+# Copia este archivo como terraform.tfvars y cambia los valores.
+# terraform.tfvars está en .gitignore: no se sube al repositorio.
+#
+# OJO: terraform.tfvars se carga solo y GANA sobre los valores por defecto. Si ahí dejas
+# cloud_provider o region_name de otro proveedor, el clúster se crea en ese proveedor.
+
+# Id de tu organización de Atlas (Organization Settings).
+org_id = "0123456789abcdef01234567"
+
+# IPs con permiso para conectarse al clúster. Pon la tuya (p. ej. "203.0.113.10/32").
+# "0.0.0.0/0" deja entrar a cualquier IP: solo como paso temporal.
+allowed_cidrs = ["203.0.113.10/32"]
+
+# Dónde corre el clúster. Por defecto GCP / CENTRAL_US (us-central1, Iowa). La región tiene que
+# ser del mismo proveedor: en AWS sería, por ejemplo, cloud_provider = "AWS" y region_name = "US_EAST_1".
+# cloud_provider = "GCP"
+# region_name    = "CENTRAL_US"
+
+# Opcionales (estos son los valores por defecto):
+# project_name  = "franchise-manager"
+# cluster_name  = "franchise-manager"
+# database_name = "franchise_manager"
+# db_username   = "franchise_app"
+
+# Clave del usuario de base de datos. Si no la defines, Terraform genera una de 24 caracteres.
+# Si la defines, usa al menos 8 caracteres.
+# db_password = "cambia-esta-clave"

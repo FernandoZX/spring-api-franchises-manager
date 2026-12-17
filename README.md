@@ -3,6 +3,17 @@
 API REST para administrar **franquicias**, sus **sucursales** y los **productos** de cada sucursal.
 Una franquicia tiene un nombre y sucursales; una sucursal tiene un nombre y productos; un producto tiene un nombre y una cantidad de stock.
 
+## Estado del proyecto
+
+| Alcance | Estado |
+|---|---|
+| API REST reactiva con Spring Boot (franquicias, sucursales y productos), validaciones, paginación y manejo de errores | Implementado y probado (tests unitarios, de controlador y de integración con Testcontainers) |
+| Persistencia en MongoDB, en local con Docker y en **MongoDB Atlas** (clúster gratuito M0) | Implementado y probado; la aplicación se ejecutó contra un clúster real de Atlas |
+| Empaquetado con Docker (`Dockerfile` y `docker-compose.yaml`, con Mongo local o con Atlas) | Implementado y probado |
+| Terraform que aprovisiona Atlas (`terraform/`) | Escrito y validado (`terraform validate`, `terraform fmt` y `terraform plan` sin conexión). **No se ejecutó `terraform apply`** |
+
+El Terraform de Atlas está preparado, pero no se ejecutó contra un proveedor real, y la aplicación no se desplegó en la nube: el proyecto no tiene presupuesto para costear ese servicio. Para reproducir todo lo demás basta con Docker (ver [Ejecutar la aplicación](#ejecutar-la-aplicación)); no hace falta ninguna cuenta en la nube.
+
 ## Tecnologías y dependencias
 
 Tomadas de `build.gradle.kts`:
@@ -27,58 +38,161 @@ Tomadas de `build.gradle.kts`:
 ## Requisitos
 
 - JDK 21
-- Docker (para MongoDB con `docker compose` y para ejecutar los tests)
+- Docker: para MongoDB local, para ejecutar la aplicación en contenedor y para los tests (Testcontainers). Con Atlas y `bootRun` solo lo necesitas para los tests
 
-## Ejecutar en local
+## Ejecutar la aplicación
 
-1. **Configurar las variables de entorno.** Copia `.env.example` como `.env` y cambia los valores:
+La aplicación se conecta a la base que indique `MONGODB_URI`, así que puedes usar **MongoDB local** (en Docker) o **MongoDB Atlas** sin tocar el código.
 
-   ```bash
-   cp .env.example .env
-   ```
+### 1. Variables de entorno
 
-   | Variable | Descripción |
-   |---|---|
-   | `MONGODB_USERNAME` | Usuario root que crea el contenedor de MongoDB |
-   | `MONGODB_PASSWORD` | Clave del usuario root |
-   | `MONGODB_DATABASE` | Nombre de la base de datos (por defecto `franchise_manager`) |
-   | `MONGODB_URI` | URI de conexión, con usuario y clave dentro y `authSource=admin` |
-   | `SEED_ENABLED` | `true` carga franquicias, sucursales y productos de prueba al arrancar (por defecto `false`) |
+Copia `.env.example` como `.env` y cambia los valores:
 
-   El usuario y la clave de `MONGODB_URI` deben ser los mismos de `MONGODB_USERNAME` y `MONGODB_PASSWORD`.
-   Si la clave tiene caracteres especiales, codifícalos (URL encoding) dentro de la URI.
-   `.env` está en `.gitignore`: no se sube al repositorio.
+```bash
+cp .env.example .env
+```
 
-2. **Levantar MongoDB:**
+| Variable | Descripción |
+|---|---|
+| `MONGODB_URI` | URI de conexión, con usuario y clave dentro. Decide si la aplicación usa la base local o Atlas |
+| `MONGODB_DATABASE` | Nombre de la base de datos (por defecto `franchise_manager`) |
+| `MONGODB_USERNAME` y `MONGODB_PASSWORD` | Solo para MongoDB local: usuario root que crea el contenedor. Deben coincidir con los de `MONGODB_URI` |
+| `SEED_ENABLED` | `true` carga franquicias, sucursales y productos de prueba al arrancar (por defecto `false`) |
 
-   ```bash
-   docker compose up -d
-   ```
+Si la clave tiene caracteres especiales, codifícalos (URL encoding) dentro de la URI.
+`.env` está en `.gitignore`: no se sube al repositorio.
 
-   Publica el puerto `27017` solo en `127.0.0.1`, guarda los datos en el volumen `mongo-data` y define un healthcheck.
+### 2. Elegir la base de datos
 
-3. **Arrancar la aplicación** (desde la raíz del proyecto, para que lea el `.env`):
+#### Opción A: MongoDB local
 
-   ```bash
-   ./gradlew bootRun        # Linux / macOS
-   gradlew.bat bootRun      # Windows
-   ```
+Levanta MongoDB con Docker:
 
-   Al arrancar, Flamingock aplica las migraciones del paquete `changes` (colecciones, validadores e índices).
+```bash
+docker compose up -d
+```
 
-4. **Probar la API.** La raíz (`/`) redirige a Swagger UI (`/swagger-ui.html`).
+Publica el puerto `27017` solo en `127.0.0.1`, guarda los datos en el volumen `mongo-data` y define un healthcheck. Deja en `.env` la `MONGODB_URI` local del ejemplo:
+
+```
+MONGODB_URI=mongodb://usuario:clave@localhost:27017/?authSource=admin
+```
+
+#### Opción B: MongoDB Atlas
+
+No hace falta `docker compose up -d`: no hay Mongo local. Prepara Atlas una sola vez:
+
+> También puedes crear todo esto con Terraform en lugar de hacerlo a mano: ver [Aprovisionar MongoDB Atlas con Terraform](#aprovisionar-mongodb-atlas-con-terraform).
+
+
+1. **Crea un clúster.** El plan gratuito (M0) sirve.
+2. **Crea un usuario de base de datos** (*Database Access*). Dale permisos sobre tu base (`franchise_manager`): `readWrite` y `dbAdmin`. Al migrar, la aplicación crea colecciones e índices y cambia validadores.
+3. **Permite tu IP** (*Network Access*): la desde la que corre la aplicación. `0.0.0.0/0` deja entrar a cualquier IP y solo conviene como paso temporal.
+4. **Copia la cadena de conexión** (*Connect → Drivers*), que empieza con `mongodb+srv://`.
+
+Pégala en `.env`, sustituyendo usuario y clave (sin los signos `< >`):
+
+```
+MONGODB_URI=mongodb+srv://USUARIO:CLAVE@TU-CLUSTER.xxxxx.mongodb.net/?retryWrites=true&w=majority
+MONGODB_DATABASE=franchise_manager
+```
+
+- No añadas `authSource=admin`: con `mongodb+srv` Atlas ya lo usa por defecto.
+- No pongas el nombre de la base en la URI: sale de `MONGODB_DATABASE`.
+- Al arrancar, Flamingock crea `franchises`, `branches` y `products`, además de sus propias colecciones `flamingockAuditLog` y `flamingockLock`.
+
+Errores frecuentes:
+
+| Error | Causa probable |
+|---|---|
+| `bad auth : authentication failed` | La clave o el usuario del `.env` no coinciden con los de Atlas, o la clave tiene caracteres especiales sin codificar |
+| Tiempo de espera agotado al conectar | Tu IP no está permitida en *Network Access* |
+
+### 3. Arrancar la aplicación
+
+Desde la raíz del proyecto, para que lea el `.env`:
+
+```bash
+./gradlew bootRun        # Linux / macOS
+gradlew.bat bootRun      # Windows
+```
+
+Al arrancar, Flamingock aplica las migraciones del paquete `changes` (colecciones, validadores e índices). En la primera ejecución sobre una base vacía el log muestra `applied=5`.
+
+### 4. Probar la API
+
+La raíz (`/`) redirige a Swagger UI (`/swagger-ui.html`).
 
 ### Ejecutar la aplicación con Docker
 
-El `Dockerfile` construye la aplicación (build multi-etapa con `eclipse-temurin:21`) y `docker-compose.yaml` define el servicio `franchise-app` en el perfil `app`. Con el `.env` del paso 1:
+El `Dockerfile` construye la aplicación (build multi-etapa con `eclipse-temurin:21`) y `docker-compose.yaml` define dos servicios que la ejecutan, según la base que quieras usar. Con el `.env` del paso 1:
+
+| Base de datos | Comando | Qué levanta |
+|---|---|---|
+| MongoDB local | `docker compose --profile app up -d --build` | MongoDB y la aplicación |
+| MongoDB Atlas | `docker compose --profile atlas up -d --build franchise-app-atlas` | Solo la aplicación, con la `MONGODB_URI` del `.env` |
+
+- En el caso de Atlas hay que nombrar el servicio (`franchise-app-atlas`); si no, Compose también arrancaría el Mongo local.
+- Con la base local, dentro de la red de Compose la aplicación usa el host `franchise-mongo-db` en lugar de `localhost`, y toma el usuario y la clave de `MONGODB_USERNAME` y `MONGODB_PASSWORD`.
+- Los dos servicios publican el puerto `8080`, así que no pueden estar encendidos a la vez. La aplicación queda en `http://localhost:8080` (Swagger UI en `/swagger-ui.html`).
+
+Para detenerlos: `docker compose --profile app down` o `docker compose --profile atlas down`.
+
+### Aprovisionar MongoDB Atlas con Terraform
+
+La carpeta `terraform/` crea en Atlas la persistencia como código, en lugar de hacerlo a mano en la web:
+
+| Recurso | Qué crea |
+|---|---|
+| `mongodbatlas_project` | Un proyecto de Atlas nuevo |
+| `mongodbatlas_advanced_cluster` | Un clúster gratuito (M0) en el proveedor y la región que elijas |
+| `mongodbatlas_database_user` | El usuario de la aplicación, con `readWrite` y `dbAdmin` sobre `franchise_manager` y una clave que defines tú (`db_password`) o, si no, una generada de 24 caracteres solo con letras y números |
+| `mongodbatlas_project_ip_access_list` | Las IPs que pueden conectarse (*Network Access*) |
+
+Terraform no crea las colecciones ni los índices: de eso se encargan las migraciones de Flamingock cuando arranca la aplicación.
+
+**Requisitos:** Terraform 1.5 o superior (o la imagen `hashicorp/terraform`), el `org_id` de tu organización de Atlas y una API key de esa organización (*Organization Access Manager → API Keys*) con permiso para crear proyectos. Si Atlas exige lista de acceso para las API keys, añade la IP desde la que ejecutas Terraform.
 
 ```bash
-docker compose --profile app up -d --build
+cd terraform
+
+# Credenciales de la API de Atlas: variables de entorno, nunca en un archivo
+export MONGODB_ATLAS_PUBLIC_KEY="..."
+export MONGODB_ATLAS_PRIVATE_KEY="..."
+
+cp terraform.tfvars.example terraform.tfvars   # edita org_id y allowed_cidrs
+
+terraform init
+terraform plan
+terraform apply
 ```
 
-Levanta MongoDB y la aplicación, que queda en `http://localhost:8080` (Swagger UI en `/swagger-ui.html`). Dentro de la red de compose la aplicación usa el host `franchise-mongo-db` en lugar de `localhost`, y toma el usuario y la clave de `MONGODB_USERNAME` y `MONGODB_PASSWORD`.
+En PowerShell las variables se definen con `$env:MONGODB_ATLAS_PUBLIC_KEY = "..."`.
 
-Para detenerlo: `docker compose --profile app down`.
+Al terminar, lee la URI (es sensible, por eso no se muestra al aplicar) y pégala en tu `.env`:
+
+```bash
+terraform output -raw mongodb_uri      # valor para MONGODB_URI
+terraform output -raw database_name    # valor para MONGODB_DATABASE
+```
+
+Después, arranca la aplicación como en la opción B de arriba.
+
+| Variable | Descripción | Por defecto |
+|---|---|---|
+| `org_id` | Id de la organización de Atlas | obligatoria |
+| `allowed_cidrs` | CIDRs con permiso para conectarse (`0.0.0.0/0` deja entrar a cualquier IP: solo como paso temporal) | obligatoria |
+| `project_name` y `cluster_name` | Nombres del proyecto y del clúster | `franchise-manager` |
+| `cloud_provider` y `region_name` | Proveedor (`AWS`, `GCP` o `AZURE`) y región del clúster | `GCP` y `CENTRAL_US` |
+| `database_name` y `db_username` | Base de datos y usuario de la aplicación | `franchise_manager` y `franchise_app` |
+| `db_password` | Clave del usuario de base de datos (mínimo 8 caracteres; sensible) | se genera |
+
+Ten en cuenta:
+
+- Terraform crea un proyecto y un clúster **nuevos**; no toca los que hayas creado a mano en Atlas.
+- `terraform.tfvars` se carga solo y **gana** sobre los valores por defecto. Para cambiar de proveedor (por ejemplo, de AWS a GCP) edita `cloud_provider` y `region_name` ahí, y que la región sea del mismo proveedor. Si el clúster ya existe, cambiar la región lo vuelve a crear y pierde sus datos.
+- El estado local (`terraform.tfstate`) contiene la clave del usuario en texto plano. Está en `.gitignore`: no lo subas al repositorio.
+- `terraform destroy` borra el proyecto, el clúster y todos sus datos.
 
 ### Datos de prueba
 
@@ -216,6 +330,7 @@ infrastructure/
   config/          Configuración de Spring y de Flamingock
 changes/           Migraciones de Flamingock
 seed/              Carga de datos de prueba
+terraform/         Infraestructura como código: MongoDB Atlas (proyecto, clúster, usuario e IPs)
 ```
 
 Colecciones de MongoDB: `franchises`, `branches` (con `franchiseId`) y `products` (con `branchId`).
@@ -227,4 +342,4 @@ Colecciones de MongoDB: `franchises`, `branches` (con `franchiseId`) y `products
 gradlew.bat test      # Windows
 ```
 
-Los tests de integración levantan un MongoDB real con Testcontainers (`mongo:9.0`), por lo que **Docker debe estar en ejecución**.
+Los tests de integración levantan un MongoDB real con Testcontainers (`mongo:9.0`), por lo que **Docker debe estar en ejecución**. No usan tu MongoDB local ni Atlas: cada ejecución crea y destruye su propia base.

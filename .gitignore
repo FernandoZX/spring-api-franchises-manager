@@ -37,3 +37,12 @@ out/
 .vscode/
 
 .env
+
+### Terraform ###
+# El estado contiene secretos (p. ej. la clave generada del usuario de base de datos)
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+terraform.tfvars
+*.auto.tfvars
