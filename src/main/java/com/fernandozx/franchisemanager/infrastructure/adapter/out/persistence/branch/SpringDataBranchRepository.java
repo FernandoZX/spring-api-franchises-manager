@@ -3,7 +3,6 @@ package com.fernandozx.franchisemanager.infrastructure.adapter.out.persistence.b
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.mongodb.repository.ReactiveMongoRepository;
 import reactor.core.publisher.Flux;
-import reactor.core.publisher.Mono;
 
 import java.util.UUID;
 
@@ -12,13 +11,9 @@ public interface SpringDataBranchRepository extends ReactiveMongoRepository<Bran
 
     /** Sucursales de la franquicia por nombre. Usa el índice sobre {@code franchiseId}. */
     Flux<BranchDocument> findByFranchiseIdOrderByNameAsc(UUID franchiseId);
-    /** Una página de las sucursales de la franquicia por nombre. */
-    Flux<BranchDocument> findByFranchiseIdOrderByNameAsc(UUID franchiseId, Pageable pageable);
+    /** Una página de las sucursales de la franquicia; el orden lo define el {@code Pageable} del adaptador. */
+    Flux<BranchDocument> findByFranchiseId(UUID franchiseId, Pageable pageable);
 
-    /** {@code true} si la franquicia tiene al menos una sucursal. */
-    Mono<Boolean> existsByFranchiseId(UUID franchiseId);
 
-    /** Borrado derivado que devuelve cuántos documentos eliminó (0 o 1), a diferencia de {@code deleteById}. */
-    Mono<Long> removeById(UUID id);
 
 }

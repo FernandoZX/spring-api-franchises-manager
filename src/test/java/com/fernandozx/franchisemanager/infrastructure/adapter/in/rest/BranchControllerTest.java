@@ -1,10 +1,10 @@
 package com.fernandozx.franchisemanager.infrastructure.adapter.in.rest;
 
 import com.fernandozx.franchisemanager.application.port.in.branch.*;
+import com.fernandozx.franchisemanager.domain.exception.BranchAlreadyExistsException;
 import com.fernandozx.franchisemanager.domain.exception.BranchNotFoundException;
 import com.fernandozx.franchisemanager.domain.exception.FranchiseNotFoundException;
 import com.fernandozx.franchisemanager.domain.exception.ResourceHasDependentsException;
-import com.fernandozx.franchisemanager.domain.exception.ResourceNotAssociatedException;
 import com.fernandozx.franchisemanager.domain.model.Branch;
 import com.fernandozx.franchisemanager.infrastructure.adapter.in.rest.advice.GlobalExceptionHandler;
 import com.fernandozx.franchisemanager.infrastructure.adapter.in.rest.mapper.BranchRestMapper;
@@ -27,7 +27,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -40,15 +39,7 @@ class BranchControllerTest {
     private WebTestClient webTestClient;
 
     @MockitoBean
-    private CreateBranchUseCase createBranchUseCase;
-    @MockitoBean
-    private UpdateBranchUseCase updateBranchUseCase;
-    @MockitoBean
-    private DeleteBranchUseCase deleteBranchUseCase;
-    @MockitoBean
-    private GetBranchUseCase getBranchUseCase;
-    @MockitoBean
-    private ListBranchUseCase listBranchUseCase;
+    private BranchUseCase branchUseCase;
 
     private final UUID id = UUID.randomUUID();
     private final UUID franchiseId = UUID.randomUUID();
@@ -59,7 +50,7 @@ class BranchControllerTest {
 
     @Test
     void create_returns201AndTakesFranchiseFromPath() {
-        when(createBranchUseCase.createBranch(any())).thenReturn(Mono.just(branch("Main")));
+        when(branchUseCase.createBranch(any())).thenReturn(Mono.just(branch("Main")));
 
         webTestClient.post().uri("/api/v1/franchises/{franchiseId}/branches", franchiseId)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -72,9 +63,9 @@ class BranchControllerTest {
                 .jsonPath("$.name").isEqualTo("Main");
 
         ArgumentCaptor<Branch> captor = ArgumentCaptor.forClass(Branch.class);
-        verify(createBranchUseCase).createBranch(captor.capture());
-        assertThat(captor.getValue().getFranchiseId()).isEqualTo(franchiseId);
-        assertThat(captor.getValue().getName()).isEqualTo("Main");
+        verify(branchUseCase).createBranch(captor.capture());
+        assertThat(captor.getValue().franchiseId()).isEqualTo(franchiseId);
+        assertThat(captor.getValue().name()).isEqualTo("Main");
     }
 
     @Test
@@ -87,12 +78,12 @@ class BranchControllerTest {
                 .expectBody()
                 .jsonPath("$.errors.name").isEqualTo("name is required");
 
-        verify(createBranchUseCase, never()).createBranch(any());
+        verify(branchUseCase, never()).createBranch(any());
     }
 
     @Test
     void create_returns404WhenFranchiseDoesNotExist() {
-        when(createBranchUseCase.createBranch(any()))
+        when(branchUseCase.createBranch(any()))
                 .thenReturn(Mono.error(new FranchiseNotFoundException(franchiseId)));
 
         webTestClient.post().uri("/api/v1/franchises/{franchiseId}/branches", franchiseId)
@@ -105,8 +96,23 @@ class BranchControllerTest {
     }
 
     @Test
+    void create_returns409WhenNameAlreadyExistsInFranchise() {
+        when(branchUseCase.createBranch(any()))
+                .thenReturn(Mono.error(new BranchAlreadyExistsException("Branch with name 'Main' already exists")));
+
+        webTestClient.post().uri("/api/v1/franchises/{franchiseId}/branches", franchiseId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("name", "Main"))
+                .exchange()
+                .expectStatus().isEqualTo(409)
+                .expectBody()
+                .jsonPath("$.title").isEqualTo("Duplicate resource")
+                .jsonPath("$.detail").isEqualTo("Branch with name 'Main' already exists");
+    }
+
+    @Test
     void listByFranchise_usesDefaultPageAndSizeWhenNotProvided() {
-        when(listBranchUseCase.getBranchesByFranchise(franchiseId, 0, 20))
+        when(branchUseCase.getBranchesByFranchise(franchiseId, 0, 20))
                 .thenReturn(Flux.just(branch("A"), branch("B")));
 
         webTestClient.get().uri("/api/v1/franchises/{franchiseId}/branches", franchiseId)
@@ -117,12 +123,12 @@ class BranchControllerTest {
                 .jsonPath("$[0].name").isEqualTo("A")
                 .jsonPath("$[1].name").isEqualTo("B");
 
-        verify(listBranchUseCase).getBranchesByFranchise(franchiseId, 0, 20);
+        verify(branchUseCase).getBranchesByFranchise(franchiseId, 0, 20);
     }
 
     @Test
     void listByFranchise_passesRequestedPageAndSize() {
-        when(listBranchUseCase.getBranchesByFranchise(franchiseId, 3, 5))
+        when(branchUseCase.getBranchesByFranchise(franchiseId, 3, 5))
                 .thenReturn(Flux.just(branch("A")));
 
         webTestClient.get().uri("/api/v1/franchises/{franchiseId}/branches?page=3&size=5", franchiseId)
@@ -131,12 +137,12 @@ class BranchControllerTest {
                 .expectBody()
                 .jsonPath("$.length()").isEqualTo(1);
 
-        verify(listBranchUseCase).getBranchesByFranchise(franchiseId, 3, 5);
+        verify(branchUseCase).getBranchesByFranchise(franchiseId, 3, 5);
     }
 
     @Test
     void listByFranchise_returnsEmptyArrayWhenPageHasNoData() {
-        when(listBranchUseCase.getBranchesByFranchise(franchiseId, 0, 20)).thenReturn(Flux.empty());
+        when(branchUseCase.getBranchesByFranchise(franchiseId, 0, 20)).thenReturn(Flux.empty());
 
         webTestClient.get().uri("/api/v1/franchises/{franchiseId}/branches", franchiseId)
                 .exchange()
@@ -152,12 +158,12 @@ class BranchControllerTest {
                 .exchange()
                 .expectStatus().isBadRequest();
 
-        verify(listBranchUseCase, never()).getBranchesByFranchise(any(), anyInt(), anyInt());
+        verify(branchUseCase, never()).getBranchesByFranchise(any(), anyInt(), anyInt());
     }
 
     @Test
     void listByFranchise_returns404WhenFranchiseDoesNotExist() {
-        when(listBranchUseCase.getBranchesByFranchise(franchiseId, 0, 20))
+        when(branchUseCase.getBranchesByFranchise(franchiseId, 0, 20))
                 .thenReturn(Flux.error(new FranchiseNotFoundException(franchiseId)));
 
         webTestClient.get().uri("/api/v1/franchises/{franchiseId}/branches", franchiseId)
@@ -167,7 +173,7 @@ class BranchControllerTest {
 
     @Test
     void get_returns200WhenExists() {
-        when(getBranchUseCase.getBranch(id)).thenReturn(Mono.just(branch("Main")));
+        when(branchUseCase.getBranch(id)).thenReturn(Mono.just(branch("Main")));
 
         webTestClient.get().uri("/api/v1/branches/{id}", id)
                 .exchange()
@@ -179,7 +185,7 @@ class BranchControllerTest {
 
     @Test
     void get_returns404WhenMissing() {
-        when(getBranchUseCase.getBranch(id)).thenReturn(Mono.error(new BranchNotFoundException(id)));
+        when(branchUseCase.getBranch(id)).thenReturn(Mono.error(new BranchNotFoundException(id)));
 
         webTestClient.get().uri("/api/v1/branches/{id}", id)
                 .exchange()
@@ -197,7 +203,7 @@ class BranchControllerTest {
 
     @Test
     void update_returns200AndSendsOnlyTheName() {
-        when(updateBranchUseCase.updateBranch(eq(id), any())).thenReturn(Mono.just(branch("Renamed")));
+        when(branchUseCase.updateName(id, "Renamed")).thenReturn(Mono.just(branch("Renamed")));
 
         webTestClient.put().uri("/api/v1/branches/{id}", id)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -207,15 +213,27 @@ class BranchControllerTest {
                 .expectBody()
                 .jsonPath("$.name").isEqualTo("Renamed");
 
-        ArgumentCaptor<Branch> captor = ArgumentCaptor.forClass(Branch.class);
-        verify(updateBranchUseCase).updateBranch(eq(id), captor.capture());
-        assertThat(captor.getValue().getName()).isEqualTo("Renamed");
-        assertThat(captor.getValue().getFranchiseId()).isNull();
+        verify(branchUseCase).updateName(id, "Renamed");
+    }
+
+    @Test
+    void update_trimsTheNameBeforeCallingTheUseCase() {
+        when(branchUseCase.updateName(id, "Renamed")).thenReturn(Mono.just(branch("Renamed")));
+
+        webTestClient.put().uri("/api/v1/branches/{id}", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("name", "  Renamed  "))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.name").isEqualTo("Renamed");
+
+        verify(branchUseCase).updateName(id, "Renamed");
     }
 
     @Test
     void update_returns404WhenMissing() {
-        when(updateBranchUseCase.updateBranch(eq(id), any())).thenReturn(Mono.error(new BranchNotFoundException(id)));
+        when(branchUseCase.updateName(id, "Renamed")).thenReturn(Mono.error(new BranchNotFoundException(id)));
 
         webTestClient.put().uri("/api/v1/branches/{id}", id)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -225,8 +243,22 @@ class BranchControllerTest {
     }
 
     @Test
+    void update_returns409WhenNameAlreadyExistsInFranchise() {
+        when(branchUseCase.updateName(id, "Taken"))
+                .thenReturn(Mono.error(new BranchAlreadyExistsException("Branch with name 'Taken' already exists")));
+
+        webTestClient.put().uri("/api/v1/branches/{id}", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("name", "Taken"))
+                .exchange()
+                .expectStatus().isEqualTo(409)
+                .expectBody()
+                .jsonPath("$.title").isEqualTo("Duplicate resource");
+    }
+
+    @Test
     void delete_returns204WhenDeleted() {
-        when(deleteBranchUseCase.deleteBranch(id)).thenReturn(Mono.empty());
+        when(branchUseCase.deleteBranch(id)).thenReturn(Mono.empty());
 
         webTestClient.delete().uri("/api/v1/branches/{id}", id)
                 .exchange()
@@ -236,7 +268,7 @@ class BranchControllerTest {
 
     @Test
     void delete_returns409WhenBranchHasProducts() {
-        when(deleteBranchUseCase.deleteBranch(id))
+        when(branchUseCase.deleteBranch(id))
                 .thenReturn(Mono.error(new ResourceHasDependentsException("Branch", id, "products")));
 
         webTestClient.delete().uri("/api/v1/branches/{id}", id)
@@ -247,32 +279,8 @@ class BranchControllerTest {
     }
 
     @Test
-    void deleteFromFranchise_returns204WhenDeleted() {
-        when(deleteBranchUseCase.deleteBranchFromFranchise(franchiseId, id)).thenReturn(Mono.empty());
-
-        webTestClient.delete().uri("/api/v1/franchises/{franchiseId}/branches/{branchId}", franchiseId, id)
-                .exchange()
-                .expectStatus().isNoContent();
-
-        verify(deleteBranchUseCase).deleteBranchFromFranchise(franchiseId, id);
-    }
-
-    @Test
-    void deleteFromFranchise_returns404WhenBranchBelongsToAnotherFranchise() {
-        when(deleteBranchUseCase.deleteBranchFromFranchise(franchiseId, id))
-                .thenReturn(Mono.error(new ResourceNotAssociatedException("Branch", id, "franchise", franchiseId)));
-
-        webTestClient.delete().uri("/api/v1/franchises/{franchiseId}/branches/{branchId}", franchiseId, id)
-                .exchange()
-                .expectStatus().isNotFound()
-                .expectBody()
-                .jsonPath("$.title").isEqualTo("Resource not found")
-                .jsonPath("$.detail").value(detail -> assertThat(detail.toString()).contains("does not belong to"));
-    }
-
-    @Test
     void delete_returns404WhenMissing() {
-        when(deleteBranchUseCase.deleteBranch(id)).thenReturn(Mono.error(new BranchNotFoundException(id)));
+        when(branchUseCase.deleteBranch(id)).thenReturn(Mono.error(new BranchNotFoundException(id)));
 
         webTestClient.delete().uri("/api/v1/branches/{id}", id)
                 .exchange()

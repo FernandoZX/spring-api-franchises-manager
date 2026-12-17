@@ -1,8 +1,8 @@
 package com.fernandozx.franchisemanager.seed;
 
-import com.fernandozx.franchisemanager.application.port.in.branch.ListBranchUseCase;
-import com.fernandozx.franchisemanager.application.port.in.franchise.ListFranchiseUseCase;
-import com.fernandozx.franchisemanager.application.port.in.product.CreateProductUseCase;
+import com.fernandozx.franchisemanager.application.port.in.branch.BranchUseCase;
+import com.fernandozx.franchisemanager.application.port.in.franchise.FranchiseUseCase;
+import com.fernandozx.franchisemanager.application.port.in.product.ProductUseCase;
 import com.fernandozx.franchisemanager.domain.exception.ProductAlreadyExistsException;
 import com.fernandozx.franchisemanager.domain.model.Branch;
 import com.fernandozx.franchisemanager.domain.model.Franchise;
@@ -34,9 +34,9 @@ public class ProductSeeder {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(60);
 
-    private final ListFranchiseUseCase listFranchiseUseCase;
-    private final ListBranchUseCase listBranchUseCase;
-    private final CreateProductUseCase createProductUseCase;
+    private final FranchiseUseCase franchiseUseCase;
+    private final BranchUseCase branchUseCase;
+    private final ProductUseCase productUseCase;
 
     /** Siembra los productos al arrancar y registra cuántos creó. */
     @EventListener(ApplicationReadyEvent.class)
@@ -48,28 +48,28 @@ public class ProductSeeder {
 
     /** @return cuántos productos se crearon; solo recorre las franquicias y sucursales sembradas */
     Mono<Long> seed() {
-        return listFranchiseUseCase.getAllFranchises()
-                .filter(franchise -> FranchiseSeeder.FRANCHISE_NAMES.contains(franchise.getName()))
+        return franchiseUseCase.getAllFranchises()
+                .filter(franchise -> FranchiseSeeder.FRANCHISE_NAMES.contains(franchise.name()))
                 .concatMap(this::seedFranchiseProducts)
                 .reduce(0L, Long::sum);
     }
 
     /** Siembra el catálogo de la franquicia en cada una de sus sucursales de prueba. */
     private Mono<Long> seedFranchiseProducts(Franchise franchise) {
-        int franchiseIndex = FranchiseSeeder.FRANCHISE_NAMES.indexOf(franchise.getName());
-        List<String> productNames = SeedData.PRODUCTS_BY_FRANCHISE.get(franchise.getName());
-        return listBranchUseCase.getBranchesByFranchise(franchise.getId())
-                .filter(branch -> SeedData.BRANCH_NAMES.contains(branch.getName()))
+        int franchiseIndex = FranchiseSeeder.FRANCHISE_NAMES.indexOf(franchise.name());
+        List<String> productNames = SeedData.PRODUCTS_BY_FRANCHISE.get(franchise.name());
+        return branchUseCase.getBranchesByFranchise(franchise.id())
+                .filter(branch -> SeedData.BRANCH_NAMES.contains(branch.name()))
                 .concatMap(branch -> seedBranchProducts(franchiseIndex, branch, productNames))
                 .reduce(0L, Long::sum);
     }
 
     /** Crea en la sucursal los productos del catálogo, cada uno con su stock determinista. */
     private Mono<Long> seedBranchProducts(int franchiseIndex, Branch branch, List<String> productNames) {
-        int branchIndex = SeedData.BRANCH_NAMES.indexOf(branch.getName());
+        int branchIndex = SeedData.BRANCH_NAMES.indexOf(branch.name());
         return Flux.range(0, productNames.size())
                 .concatMap(productIndex -> createIfAbsent(Product.builder()
-                        .branchId(branch.getId())
+                        .branchId(branch.id())
                         .name(productNames.get(productIndex))
                         .stock(SeedData.stockFor(franchiseIndex, branchIndex, productIndex))
                         .build()))
@@ -78,7 +78,7 @@ public class ProductSeeder {
 
     /** Crea el producto; si el nombre ya existe en la sucursal emite 0 en lugar de fallar. */
     private Mono<Long> createIfAbsent(Product product) {
-        return createProductUseCase.createProduct(product)
+        return productUseCase.createProduct(product)
                 .map(saved -> 1L)
                 .onErrorResume(ProductAlreadyExistsException.class, ex -> Mono.just(0L));
     }

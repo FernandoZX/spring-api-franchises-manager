@@ -19,10 +19,10 @@ class BranchPersistenceMapperTest {
         BranchDocument document = mapper.toDocument(branch);
         Branch result = mapper.toDomain(document);
 
-        assertThat(document.getFranchiseId()).isEqualTo(branch.getFranchiseId());
-        assertThat(result.getId()).isEqualTo(branch.getId());
-        assertThat(result.getFranchiseId()).isEqualTo(branch.getFranchiseId());
-        assertThat(result.getName()).isEqualTo("Main");
+        assertThat(document.getFranchiseId()).isEqualTo(branch.franchiseId());
+        assertThat(result.id()).isEqualTo(branch.id());
+        assertThat(result.franchiseId()).isEqualTo(branch.franchiseId());
+        assertThat(result.name()).isEqualTo("Main");
     }
 
     @Test
@@ -33,7 +33,7 @@ class BranchPersistenceMapperTest {
                 Branch.builder().id(UUID.randomUUID()).franchiseId(franchiseId).name("B").build());
 
         assertThat(mapper.toDomains(mapper.toDocuments(branches)))
-                .extracting(Branch::getName)
+                .extracting(Branch::name)
                 .containsExactly("A", "B");
     }
 

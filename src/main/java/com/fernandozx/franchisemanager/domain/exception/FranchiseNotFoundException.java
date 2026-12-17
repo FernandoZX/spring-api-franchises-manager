@@ -4,12 +4,8 @@ import java.util.UUID;
 
 /** No existe la franquicia pedida. La API la traduce a {@code 404 Not Found}. */
 public class FranchiseNotFoundException extends RuntimeException {
-    /** @param message detalle libre del error */
-    public FranchiseNotFoundException(String message) {
-        super(message);
-    }
-    /** @param id identificador de la franquicia que no existe; se incluye en el mensaje */
+    /** @param id identificador de la franquicia que no existe; se incluye en el mensaje como "Franchise <id> not found" */
     public FranchiseNotFoundException(UUID id) {
-        super("Franchise: " + id + " not found");
+        super("Franchise " + id + " not found");
     }
 }

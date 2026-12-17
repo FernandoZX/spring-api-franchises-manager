@@ -1,6 +1,6 @@
 package com.fernandozx.franchisemanager.seed;
 
-import com.fernandozx.franchisemanager.application.port.in.franchise.CreateFranchiseUseCase;
+import com.fernandozx.franchisemanager.application.port.in.franchise.FranchiseUseCase;
 import com.fernandozx.franchisemanager.domain.exception.FranchiseAlreadyExistsException;
 import com.fernandozx.franchisemanager.domain.model.Franchise;
 import lombok.RequiredArgsConstructor;
@@ -51,7 +51,7 @@ public class FranchiseSeeder {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
 
-    private final CreateFranchiseUseCase createFranchiseUseCase;
+    private final FranchiseUseCase franchiseUseCase;
 
     /** Siembra las franquicias al arrancar y registra cuántas creó y cuántas ya existían. */
     @EventListener(ApplicationReadyEvent.class)
@@ -75,7 +75,7 @@ public class FranchiseSeeder {
         Franchise franchise = Franchise.builder()
                 .name(name)
                 .build();
-        return createFranchiseUseCase.createFranchise(franchise)
+        return franchiseUseCase.createFranchise(franchise)
                 .map(saved -> 1L)
                 .onErrorResume(FranchiseAlreadyExistsException.class, ex -> Mono.just(0L));
     }

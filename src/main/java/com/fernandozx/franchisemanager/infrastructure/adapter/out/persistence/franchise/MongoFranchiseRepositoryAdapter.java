@@ -8,6 +8,11 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
+import org.springframework.data.mongodb.core.ReactiveMongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -24,26 +29,20 @@ public class MongoFranchiseRepositoryAdapter implements FranchiseRepositoryPort 
 
     private final SpringDataFranchiseRepository springDataFranchiseRepository;
     private final FranchisePersistenceMapper franchisePersistenceMapper;
+    private final ReactiveMongoTemplate mongoTemplate;
 
     @Override
     public Mono<Franchise> create(Franchise franchise) {
         // insert (no save): crear nunca debe reemplazar un documento existente
         return springDataFranchiseRepository.insert(franchisePersistenceMapper.toDocument(franchise))
                 .map(franchisePersistenceMapper::toDomain)
-                .onErrorMap(DuplicateKeyException.class, ex -> alreadyExists(franchise.getName()));
-    }
-
-    @Override
-    public Mono<Franchise> save(Franchise franchise) {
-        return springDataFranchiseRepository.save(franchisePersistenceMapper.toDocument(franchise))
-                .map(franchisePersistenceMapper::toDomain)
-                .onErrorMap(DuplicateKeyException.class, ex -> alreadyExists(franchise.getName()));
+                .onErrorMap(DuplicateKeyException.class, ex -> alreadyExists(franchise.name()));
     }
 
     @Override
     public Flux<Franchise> findAll(int page, int size) {
         // Orden por nombre (índice único): sin orden explícito, Mongo puede repetir o saltar documentos entre páginas
-        Pageable pageable = PageRequest.of(page, size, Sort.by("name"));
+        Pageable pageable = PageRequest.of(page, size, Sort.by("name").and(Sort.by("_id")));
         return springDataFranchiseRepository.findAllBy(pageable)
                 .map(franchisePersistenceMapper::toDomain);
     }
@@ -60,10 +59,36 @@ public class MongoFranchiseRepositoryAdapter implements FranchiseRepositoryPort 
                 .map(franchisePersistenceMapper::toDomain);
     }
 
+    /** Cambia solo {@code name} y devuelve el documento ya actualizado; vacío si no existe. */
     @Override
-    public Mono<Boolean> deleteById(UUID id) {
-        return springDataFranchiseRepository.removeById(id)
-                .map(deleted -> deleted > 0);
+    public Mono<Franchise> updateName(UUID id, String name) {
+        return mongoTemplate.findAndModify(
+                        Query.query(Criteria.where("_id").is(id)),
+                        new Update().set("name", name),
+                        FindAndModifyOptions.options().returnNew(true),
+                        FranchiseDocument.class)
+                .map(franchisePersistenceMapper::toDomain)
+                .onErrorMap(DuplicateKeyException.class, ex -> alreadyExists(name));
+    }
+
+    /** Suma {@code delta} a {@code branchCount} y devuelve el documento ya actualizado; vacío si no existe. */
+    @Override
+    public Mono<Franchise> incrementBranchCount(UUID franchiseId, int delta) {
+        return mongoTemplate.findAndModify(
+                        Query.query(Criteria.where("_id").is(franchiseId)),
+                        new Update().inc("branchCount", delta),
+                        FindAndModifyOptions.options().returnNew(true),
+                        FranchiseDocument.class)
+                .map(franchisePersistenceMapper::toDomain);
+    }
+
+    /** Borra la franquicia solo si {@code branchCount} es 0 y la devuelve; vacío si no existe o tiene sucursales. */
+    @Override
+    public Mono<Franchise> deleteIfHasNoBranches(UUID franchiseId) {
+        return mongoTemplate.findAndRemove(
+                        Query.query(Criteria.where("_id").is(franchiseId).and("branchCount").is(0)),
+                        FranchiseDocument.class)
+                .map(franchisePersistenceMapper::toDomain);
     }
 
     /** Excepción de dominio para un nombre de franquicia repetido. */

@@ -17,7 +17,7 @@ allowed_cidrs = ["203.0.113.10/32"]
 # region_name    = "CENTRAL_US"
 
 # Opcionales (estos son los valores por defecto):
-# project_name  = "franchise-manager"
+# project_name  = "spring-franchise-manager-app"
 # cluster_name  = "franchise-manager"
 # database_name = "franchise_manager"
 # db_username   = "franchise_app"

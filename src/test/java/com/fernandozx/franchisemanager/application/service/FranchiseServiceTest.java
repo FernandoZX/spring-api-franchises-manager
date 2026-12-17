@@ -1,6 +1,5 @@
 package com.fernandozx.franchisemanager.application.service;
 
-import com.fernandozx.franchisemanager.application.port.out.BranchRepositoryPort;
 import com.fernandozx.franchisemanager.application.port.out.FranchiseRepositoryPort;
 import com.fernandozx.franchisemanager.domain.exception.FranchiseAlreadyExistsException;
 import com.fernandozx.franchisemanager.domain.exception.FranchiseNotFoundException;
@@ -22,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -29,9 +29,6 @@ class FranchiseServiceTest {
 
     @Mock
     private FranchiseRepositoryPort repositoryPort;
-
-    @Mock
-    private BranchRepositoryPort branchRepositoryPort;
 
     @InjectMocks
     private FranchiseService service;
@@ -48,10 +45,22 @@ class FranchiseServiceTest {
 
         StepVerifier.create(service.createFranchise(franchise(null, "Acme")))
                 .assertNext(saved -> {
-                    assertThat(saved.getId()).isNotNull();
-                    assertThat(saved.getName()).isEqualTo("Acme");
+                    assertThat(saved.id()).isNotNull();
+                    assertThat(saved.name()).isEqualTo("Acme");
                 })
                 .verifyComplete();
+    }
+
+    @Test
+    void createFranchise_doesNotMutateTheReceivedFranchise() {
+        when(repositoryPort.create(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        Franchise received = franchise(null, "Acme");
+
+        StepVerifier.create(service.createFranchise(received))
+                .assertNext(saved -> assertThat(saved.id()).isNotNull())
+                .verifyComplete();
+
+        assertThat(received.id()).isNull();
     }
 
     @Test
@@ -59,12 +68,12 @@ class FranchiseServiceTest {
         when(repositoryPort.create(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
 
         StepVerifier.create(service.createFranchise(franchise(id, "Acme")))
-                .assertNext(saved -> assertThat(saved.getId()).isEqualTo(id))
+                .assertNext(saved -> assertThat(saved.id()).isEqualTo(id))
                 .verifyComplete();
 
         ArgumentCaptor<Franchise> captor = ArgumentCaptor.forClass(Franchise.class);
         verify(repositoryPort).create(captor.capture());
-        assertThat(captor.getValue().getId()).isEqualTo(id);
+        assertThat(captor.getValue().id()).isEqualTo(id);
     }
 
     @Test
@@ -72,7 +81,7 @@ class FranchiseServiceTest {
         when(repositoryPort.findById(id)).thenReturn(Mono.just(franchise(id, "Acme")));
 
         StepVerifier.create(service.getFranchise(id))
-                .assertNext(found -> assertThat(found.getName()).isEqualTo("Acme"))
+                .assertNext(found -> assertThat(found.name()).isEqualTo("Acme"))
                 .verifyComplete();
     }
 
@@ -119,54 +128,62 @@ class FranchiseServiceTest {
     }
 
     @Test
-    void updateFranchise_changesNameAndKeepsId() {
-        when(repositoryPort.findById(id)).thenReturn(Mono.just(franchise(id, "Old")));
-        when(repositoryPort.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+    void updateName_delegatesToRepositoryAndReturnsUpdatedFranchise() {
+        when(repositoryPort.updateName(id, "New name")).thenReturn(Mono.just(franchise(id, "New name")));
 
-        StepVerifier.create(service.updateFranchise(id, franchise(UUID.randomUUID(), "New name")))
+        StepVerifier.create(service.updateName(id, "New name"))
                 .assertNext(updated -> {
-                    assertThat(updated.getId()).isEqualTo(id);
-                    assertThat(updated.getName()).isEqualTo("New name");
+                    assertThat(updated.id()).isEqualTo(id);
+                    assertThat(updated.name()).isEqualTo("New name");
                 })
                 .verifyComplete();
+
+        // Una sola llamada al puerto: ni findById ni save
+        verify(repositoryPort).updateName(id, "New name");
+        verifyNoMoreInteractions(repositoryPort);
     }
 
     @Test
-    void updateFranchise_failsWithNotFoundAndDoesNotSave() {
-        when(repositoryPort.findById(id)).thenReturn(Mono.empty());
+    void updateName_failsWithNotFoundWhenRepositoryEmitsNothing() {
+        when(repositoryPort.updateName(id, "New name")).thenReturn(Mono.empty());
 
-        StepVerifier.create(service.updateFranchise(id, franchise(null, "New name")))
-                .expectError(FranchiseNotFoundException.class)
+        StepVerifier.create(service.updateName(id, "New name"))
+                .expectErrorSatisfies(error -> assertThat(error)
+                        .isInstanceOf(FranchiseNotFoundException.class)
+                        .hasMessageContaining(id.toString()))
                 .verify();
 
-        verify(repositoryPort, never()).save(any());
+        verify(repositoryPort).updateName(id, "New name");
+        verifyNoMoreInteractions(repositoryPort);
     }
 
     @Test
-    void updateFranchise_propagatesAlreadyExists() {
-        when(repositoryPort.findById(id)).thenReturn(Mono.just(franchise(id, "Old")));
-        when(repositoryPort.save(any()))
+    void updateName_propagatesAlreadyExists() {
+        when(repositoryPort.updateName(id, "Taken"))
                 .thenReturn(Mono.error(new FranchiseAlreadyExistsException("taken")));
 
-        StepVerifier.create(service.updateFranchise(id, franchise(null, "Taken")))
+        StepVerifier.create(service.updateName(id, "Taken"))
                 .expectError(FranchiseAlreadyExistsException.class)
                 .verify();
     }
 
     @Test
-    void deleteFranchise_completesWhenDeleted() {
-        when(branchRepositoryPort.existsByFranchiseId(id)).thenReturn(Mono.just(false));
-        when(repositoryPort.deleteById(id)).thenReturn(Mono.just(true));
+    void deleteFranchise_completesWhenDeletedWithoutBranches() {
+        when(repositoryPort.deleteIfHasNoBranches(id)).thenReturn(Mono.just(franchise(id, "Acme")));
 
         StepVerifier.create(service.deleteFranchise(id))
                 .verifyComplete();
 
-        verify(repositoryPort).deleteById(id);
+        // Una sola operación atómica: no hay que consultar antes si tiene sucursales
+        verify(repositoryPort).deleteIfHasNoBranches(id);
+        verify(repositoryPort, never()).findById(any());
     }
 
     @Test
-    void deleteFranchise_failsWithConflictAndDoesNotDeleteWhenItHasBranches() {
-        when(branchRepositoryPort.existsByFranchiseId(id)).thenReturn(Mono.just(true));
+    void deleteFranchise_failsWithConflictWhenItHasBranches() {
+        // El borrado condicional no borra nada, pero la franquicia existe
+        when(repositoryPort.deleteIfHasNoBranches(id)).thenReturn(Mono.empty());
+        when(repositoryPort.findById(id)).thenReturn(Mono.just(franchise(id, "Acme")));
 
         StepVerifier.create(service.deleteFranchise(id))
                 .expectErrorSatisfies(error -> assertThat(error)
@@ -174,14 +191,12 @@ class FranchiseServiceTest {
                         .hasMessageContaining(id.toString())
                         .hasMessageContaining("branches"))
                 .verify();
-
-        verify(repositoryPort, never()).deleteById(any());
     }
 
     @Test
-    void deleteFranchise_failsWithNotFoundWhenNothingDeleted() {
-        when(branchRepositoryPort.existsByFranchiseId(id)).thenReturn(Mono.just(false));
-        when(repositoryPort.deleteById(id)).thenReturn(Mono.just(false));
+    void deleteFranchise_failsWithNotFoundWhenFranchiseDoesNotExist() {
+        when(repositoryPort.deleteIfHasNoBranches(id)).thenReturn(Mono.empty());
+        when(repositoryPort.findById(id)).thenReturn(Mono.empty());
 
         StepVerifier.create(service.deleteFranchise(id))
                 .expectErrorSatisfies(error -> assertThat(error)

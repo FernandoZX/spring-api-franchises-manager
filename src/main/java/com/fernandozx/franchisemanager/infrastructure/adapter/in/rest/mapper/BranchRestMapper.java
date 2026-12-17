@@ -15,19 +15,12 @@ public class BranchRestMapper {
     public Branch toDomain(UUID franchiseId, BranchRequest request) {
         return Branch.builder()
                 .franchiseId(franchiseId)
-                .name(request.name())
-                .build();
-    }
-
-    /** Para actualizar: solo el nombre es editable; el servicio conserva id y franquicia. */
-    public Branch toDomain(BranchRequest request) {
-        return Branch.builder()
-                .name(request.name())
+                .name(request.name().strip())
                 .build();
     }
 
     /** Sucursal de dominio a DTO de respuesta. */
     public BranchResponse toResponse(Branch branch) {
-        return new BranchResponse(branch.getId(), branch.getFranchiseId(), branch.getName());
+        return new BranchResponse(branch.id(), branch.franchiseId(), branch.name());
     }
 }

@@ -180,6 +180,50 @@ class FranchiseIntegrationTest {
     }
 
     @Test
+    void update_storesTheNameTrimmed() {
+        UUID id = create(uniqueName());
+        String renamed = uniqueName();
+
+        client.put().uri(BASE + "/{id}", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("name", "  " + renamed + "  "))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.name").isEqualTo(renamed);
+
+        // La respuesta devuelve lo que hay guardado, sin recortarlo al salir: se vuelve a leer
+        client.get().uri(BASE + "/{id}", id)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.name").isEqualTo(renamed);
+    }
+
+    @Test
+    void update_returns409WhenNameDiffersOnlyInCaseAndSpacesFromAnotherFranchise() {
+        String taken = "Taken-" + UUID.randomUUID();
+        create(taken);
+        String original = uniqueName();
+        UUID other = create(original);
+
+        client.put().uri(BASE + "/{id}", other)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("name", "  " + taken.toLowerCase() + "  "))
+                .exchange()
+                .expectStatus().isEqualTo(409)
+                .expectBody()
+                .jsonPath("$.title").isEqualTo("Duplicate resource");
+
+        // El rechazo no cambia el nombre
+        client.get().uri(BASE + "/{id}", other)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.name").isEqualTo(original);
+    }
+
+    @Test
     void update_returns404WhenFranchiseDoesNotExist() {
         client.put().uri(BASE + "/{id}", UUID.randomUUID())
                 .contentType(MediaType.APPLICATION_JSON)

@@ -1,27 +1,34 @@
 package com.fernandozx.franchisemanager.domain.model;
 
-import lombok.*;
+import lombok.Builder;
 
+import java.util.Objects;
 import java.util.UUID;
 
-/** Producto de una sucursal. Su nombre es único dentro de la sucursal ({@code branchId}). */
-@Getter
-@Setter
-@NoArgsConstructor
-@AllArgsConstructor
+/**
+ * Producto de una sucursal. Su nombre es único dentro de la sucursal ({@code branchId}).
+ * Es inmutable: para cambiar algo se crea un objeto nuevo.
+ *
+ * @param id       {@code null} mientras no se ha persistido; el caso de uso de creación asigna uno nuevo
+ * @param branchId sucursal a la que pertenece; obligatoria
+ * @param name     nombre del producto; obligatorio y no puede estar en blanco
+ * @param stock    unidades disponibles; nunca negativo
+ */
 @Builder
-@EqualsAndHashCode(onlyExplicitlyIncluded = true)
-public class Product {
-    @EqualsAndHashCode.Include
-    private UUID id;
+public record Product(UUID id, UUID branchId, String name, int stock) {
 
-    /** Sucursal a la que pertenece el producto. */
-    private UUID branchId;
+    public Product {
+        Objects.requireNonNull(branchId, "Product branchId is required");
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("Product name must not be blank");
+        }
+        if (stock < 0) {
+            throw new IllegalArgumentException("Product stock must not be negative");
+        }
+    }
 
-    private String name;
-    /**
-     * Unidades disponibles (nunca negativo). Es {@code Integer} y no {@code int} para distinguir
-     * "no informado" ({@code null}) de {@code 0} en las actualizaciones parciales.
-     */
-    private Integer stock;
+    /** Copia del producto con otro id. */
+    public Product withId(UUID id) {
+        return new Product(id, branchId, name, stock);
+    }
 }

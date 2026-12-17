@@ -1,7 +1,6 @@
 package com.fernandozx.franchisemanager.application.service;
 
 import com.fernandozx.franchisemanager.application.port.in.franchise.*;
-import com.fernandozx.franchisemanager.application.port.out.BranchRepositoryPort;
 import com.fernandozx.franchisemanager.application.port.out.FranchiseRepositoryPort;
 import com.fernandozx.franchisemanager.domain.exception.FranchiseNotFoundException;
 import com.fernandozx.franchisemanager.domain.exception.ResourceHasDependentsException;
@@ -18,31 +17,26 @@ import java.util.UUID;
  * se delega en los puertos de salida.
  */
 @RequiredArgsConstructor
-public class FranchiseService implements CreateFranchiseUseCase, UpdateFranchiseUseCase,
-                                         ListFranchiseUseCase, GetFranchiseUseCase, DeleteFranchiseUseCase {
+public class FranchiseService implements FranchiseUseCase {
 
     private final FranchiseRepositoryPort franchiseRepositoryPort;
-    private final BranchRepositoryPort branchRepositoryPort;
 
     /** {@inheritDoc} Genera un {@code UUID} si el id viene vacío. */
     @Override
     public Mono<Franchise> createFranchise(Franchise franchise) {
-        if (franchise.getId() == null) {
-            franchise.setId(UUID.randomUUID());
-        }
-        return franchiseRepositoryPort.create(franchise);
+        Franchise toCreate = franchise.id() == null ? franchise.withId(UUID.randomUUID()) : franchise;
+        return franchiseRepositoryPort.create(toCreate);
     }
 
     /** {@inheritDoc} Sin cascada: con sucursales se rechaza para no dejarlas huérfanas. */
     @Override
     public Mono<Void> deleteFranchise(UUID id) {
         // Sin cascada: con sucursales se rechaza (409) para no dejar huérfanos
-        return Mono.defer(() -> branchRepositoryPort.existsByFranchiseId(id))
-                .flatMap(hasBranches -> hasBranches
-                        ? Mono.<Boolean>error(new ResourceHasDependentsException("Franchise", id, "branches"))
-                        : franchiseRepositoryPort.deleteById(id))
-                .filter(Boolean::booleanValue)
-                .switchIfEmpty(Mono.error(() -> new FranchiseNotFoundException(id)))
+        return franchiseRepositoryPort.deleteIfHasNoBranches(id)
+                .switchIfEmpty(Mono.defer(() -> franchiseRepositoryPort.findById(id)
+                        .flatMap(existing -> Mono.<Franchise>error(
+                                new ResourceHasDependentsException("Franchise", id, "branches")))
+                        .switchIfEmpty(Mono.error(() -> new FranchiseNotFoundException(id)))))
                 .then();
     }
 
@@ -62,15 +56,10 @@ public class FranchiseService implements CreateFranchiseUseCase, UpdateFranchise
         return franchiseRepositoryPort.findAll();
     }
 
-    /** {@inheritDoc} Reconstruye la franquicia con el id persistido y el nombre nuevo. */
+    /** {@inheritDoc} Actualiza solo el campo {@code name} en una única operación atómica. */
     @Override
-    public Mono<Franchise> updateFranchise(UUID id, Franchise changes) {
-        // Solo el nombre es editable: el id se conserva de lo persistido
-        return getFranchise(id)
-                .map(existing -> Franchise.builder()
-                        .id(existing.getId())
-                        .name(changes.getName())
-                        .build())
-                .flatMap(franchiseRepositoryPort::save);
+    public Mono<Franchise> updateName(UUID id, String name) {
+        return Mono.defer(() -> franchiseRepositoryPort.updateName(id, name))
+                .switchIfEmpty(Mono.error(() -> new FranchiseNotFoundException(id)));
     }
 }

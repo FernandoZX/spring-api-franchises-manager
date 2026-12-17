@@ -1,26 +1,27 @@
 package com.fernandozx.franchisemanager.domain.model;
 
-import lombok.*;
+import lombok.Builder;
 
-import java.util.List;
 import java.util.UUID;
 
-/** Raíz de su propio agregado. Sus sucursales viven aparte y la referencian por {@code franchiseId}. */
-@Getter
-@Setter
-@NoArgsConstructor
-@AllArgsConstructor
+/**
+ * Raíz de su propio agregado. Sus sucursales viven aparte y la referencian por {@code franchiseId}.
+ * Es inmutable: para cambiar algo se crea un objeto nuevo.
+ *
+ * @param id   {@code null} mientras no se ha persistido; el caso de uso de creación asigna uno nuevo
+ * @param name nombre de la franquicia; obligatorio y no puede estar en blanco
+ */
 @Builder
-@EqualsAndHashCode(onlyExplicitlyIncluded = true)
-public class Franchise {
-    @EqualsAndHashCode.Include
-    private UUID id;
+public record Franchise(UUID id, String name) {
 
-    private String name;
+    public Franchise {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("Franchise name must not be blank");
+        }
+    }
 
-    /**
-     * Sucursales de la franquicia. Solo viene rellena en las lecturas que las incluyen (p. ej. el
-     * listado de productos por sucursal); en el resto es {@code null}.
-     */
-    private List<Branch> branches;
+    /** Copia de la franquicia con otro id. */
+    public Franchise withId(UUID id) {
+        return new Franchise(id, name);
+    }
 }

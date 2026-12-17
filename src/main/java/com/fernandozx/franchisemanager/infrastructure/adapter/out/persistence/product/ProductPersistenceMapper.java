@@ -11,10 +11,10 @@ public class ProductPersistenceMapper implements PersistenceMapper<Product, Prod
     @Override
     public ProductDocument toDocument(Product product) {
         return ProductDocument.builder()
-                .id(product.getId())
-                .branchId(product.getBranchId())
-                .name(product.getName())
-                .stock(product.getStock())
+                .id(product.id())
+                .branchId(product.branchId())
+                .name(product.name())
+                .stock(product.stock())
                 .build();
     }
 

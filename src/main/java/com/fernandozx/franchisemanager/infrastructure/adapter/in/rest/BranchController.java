@@ -24,11 +24,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class BranchController {
 
-    private final CreateBranchUseCase createBranchUseCase;
-    private final UpdateBranchUseCase updateBranchUseCase;
-    private final DeleteBranchUseCase deleteBranchUseCase;
-    private final GetBranchUseCase getBranchUseCase;
-    private final ListBranchUseCase listBranchUseCase;
+    private final BranchUseCase branchUseCase;
     private final BranchRestMapper branchRestMapper;
 
     /** Agrega una sucursal a la franquicia. Responde {@code 201}; {@code 404} si la franquicia no existe. */
@@ -36,7 +32,7 @@ public class BranchController {
     @ResponseStatus(HttpStatus.CREATED)
     public Mono<BranchResponse> create(@PathVariable UUID franchiseId,
                                        @Valid @RequestBody BranchRequest request) {
-        return createBranchUseCase.createBranch(branchRestMapper.toDomain(franchiseId, request))
+        return branchUseCase.createBranch(branchRestMapper.toDomain(franchiseId, request))
                 .map(branchRestMapper::toResponse);
     }
 
@@ -46,21 +42,14 @@ public class BranchController {
                                                 @RequestParam(defaultValue = "0") @Min(value = 0, message = "page cannot be negative") int page,
                                                 @RequestParam(defaultValue = "20") @Min(value = 1, message = "size must be at least 1")
                                                     @Max(value = 100, message = "size cannot exceed 100") int size) {
-        return listBranchUseCase.getBranchesByFranchise(franchiseId, page, size)
+        return branchUseCase.getBranchesByFranchise(franchiseId, page, size)
                 .map(branchRestMapper::toResponse);
-    }
-
-    /** Elimina la sucursal exigiendo que sea de esa franquicia. {@code 404} si no coincide; {@code 409} si tiene productos. */
-    @DeleteMapping("/franchises/{franchiseId}/branches/{branchId}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public Mono<Void> deleteFromFranchise(@PathVariable UUID franchiseId, @PathVariable UUID branchId) {
-        return deleteBranchUseCase.deleteBranchFromFranchise(franchiseId, branchId);
     }
 
     /** Obtiene una sucursal por id. {@code 404} si no existe. */
     @GetMapping("/branches/{id}")
     public Mono<BranchResponse> get(@PathVariable UUID id) {
-        return getBranchUseCase.getBranch(id)
+        return branchUseCase.getBranch(id)
                 .map(branchRestMapper::toResponse);
     }
 
@@ -68,7 +57,7 @@ public class BranchController {
     @PutMapping("/branches/{id}")
     public Mono<BranchResponse> update(@PathVariable UUID id,
                                        @Valid @RequestBody BranchRequest request) {
-        return updateBranchUseCase.updateBranch(id, branchRestMapper.toDomain(request))
+        return branchUseCase.updateName(id, request.name().strip())
                 .map(branchRestMapper::toResponse);
     }
 
@@ -76,6 +65,6 @@ public class BranchController {
     @DeleteMapping("/branches/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public Mono<Void> delete(@PathVariable UUID id) {
-        return deleteBranchUseCase.deleteBranch(id);
+        return branchUseCase.deleteBranch(id);
     }
 }

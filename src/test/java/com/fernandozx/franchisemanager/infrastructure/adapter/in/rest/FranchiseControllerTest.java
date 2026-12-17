@@ -39,15 +39,7 @@ class FranchiseControllerTest {
     private WebTestClient webTestClient;
 
     @MockitoBean
-    private CreateFranchiseUseCase createFranchiseUseCase;
-    @MockitoBean
-    private UpdateFranchiseUseCase updateFranchiseUseCase;
-    @MockitoBean
-    private DeleteFranchiseUseCase deleteFranchiseUseCase;
-    @MockitoBean
-    private GetFranchiseUseCase getFranchiseUseCase;
-    @MockitoBean
-    private ListFranchiseUseCase listFranchiseUseCase;
+    private FranchiseUseCase franchiseUseCase;
 
     private final UUID id = UUID.randomUUID();
 
@@ -57,7 +49,7 @@ class FranchiseControllerTest {
 
     @Test
     void create_returns201WithBody() {
-        when(createFranchiseUseCase.createFranchise(any())).thenReturn(Mono.just(franchise("Acme")));
+        when(franchiseUseCase.createFranchise(any())).thenReturn(Mono.just(franchise("Acme")));
 
         webTestClient.post().uri(BASE)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -81,12 +73,12 @@ class FranchiseControllerTest {
                 .jsonPath("$.title").isEqualTo("Validation failed")
                 .jsonPath("$.errors.name").isEqualTo("name is required");
 
-        verify(createFranchiseUseCase, never()).createFranchise(any());
+        verify(franchiseUseCase, never()).createFranchise(any());
     }
 
     @Test
     void create_returns409WhenNameAlreadyExists() {
-        when(createFranchiseUseCase.createFranchise(any()))
+        when(franchiseUseCase.createFranchise(any()))
                 .thenReturn(Mono.error(new FranchiseAlreadyExistsException("Franchise 'Acme' already exists")));
 
         webTestClient.post().uri(BASE)
@@ -100,7 +92,7 @@ class FranchiseControllerTest {
 
     @Test
     void list_usesDefaultPageAndSizeWhenNotProvided() {
-        when(listFranchiseUseCase.getFranchises(0, 20))
+        when(franchiseUseCase.getFranchises(0, 20))
                 .thenReturn(Flux.just(franchise("A"), franchise("B")));
 
         webTestClient.get().uri(BASE)
@@ -111,12 +103,12 @@ class FranchiseControllerTest {
                 .jsonPath("$[0].name").isEqualTo("A")
                 .jsonPath("$[1].name").isEqualTo("B");
 
-        verify(listFranchiseUseCase).getFranchises(0, 20);
+        verify(franchiseUseCase).getFranchises(0, 20);
     }
 
     @Test
     void list_passesRequestedPageAndSize() {
-        when(listFranchiseUseCase.getFranchises(3, 5)).thenReturn(Flux.just(franchise("A")));
+        when(franchiseUseCase.getFranchises(3, 5)).thenReturn(Flux.just(franchise("A")));
 
         webTestClient.get().uri(BASE + "?page=3&size=5")
                 .exchange()
@@ -124,18 +116,29 @@ class FranchiseControllerTest {
                 .expectBody()
                 .jsonPath("$.length()").isEqualTo(1);
 
-        verify(listFranchiseUseCase).getFranchises(3, 5);
+        verify(franchiseUseCase).getFranchises(3, 5);
     }
 
     @Test
     void list_returnsEmptyArrayWhenPageHasNoData() {
-        when(listFranchiseUseCase.getFranchises(0, 20)).thenReturn(Flux.empty());
+        when(franchiseUseCase.getFranchises(0, 20)).thenReturn(Flux.empty());
 
         webTestClient.get().uri(BASE)
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.length()").isEqualTo(0);
+    }
+
+    @Test
+    void list_reportsTheInvalidPaginationParameterByName() {
+        webTestClient.get().uri(BASE + "?page=-1&size=101")
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.title").isEqualTo("Validation failed")
+                .jsonPath("$.errors.page").isEqualTo("page cannot be negative")
+                .jsonPath("$.errors.size").isEqualTo("size cannot exceed 100");
     }
 
     @ParameterizedTest
@@ -145,12 +148,12 @@ class FranchiseControllerTest {
                 .exchange()
                 .expectStatus().isBadRequest();
 
-        verify(listFranchiseUseCase, never()).getFranchises(anyInt(), anyInt());
+        verify(franchiseUseCase, never()).getFranchises(anyInt(), anyInt());
     }
 
     @Test
     void get_returns200WhenExists() {
-        when(getFranchiseUseCase.getFranchise(id)).thenReturn(Mono.just(franchise("Acme")));
+        when(franchiseUseCase.getFranchise(id)).thenReturn(Mono.just(franchise("Acme")));
 
         webTestClient.get().uri(BASE + "/{id}", id)
                 .exchange()
@@ -162,7 +165,7 @@ class FranchiseControllerTest {
 
     @Test
     void get_returns404WhenMissing() {
-        when(getFranchiseUseCase.getFranchise(id)).thenReturn(Mono.error(new FranchiseNotFoundException(id)));
+        when(franchiseUseCase.getFranchise(id)).thenReturn(Mono.error(new FranchiseNotFoundException(id)));
 
         webTestClient.get().uri(BASE + "/{id}", id)
                 .exchange()
@@ -181,7 +184,7 @@ class FranchiseControllerTest {
 
     @Test
     void update_returns200WithUpdatedBody() {
-        when(updateFranchiseUseCase.updateFranchise(any(), any())).thenReturn(Mono.just(franchise("New")));
+        when(franchiseUseCase.updateName(id, "New")).thenReturn(Mono.just(franchise("New")));
 
         webTestClient.put().uri(BASE + "/{id}", id)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -190,11 +193,28 @@ class FranchiseControllerTest {
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.name").isEqualTo("New");
+
+        verify(franchiseUseCase).updateName(id, "New");
+    }
+
+    @Test
+    void update_trimsTheNameBeforeCallingTheUseCase() {
+        when(franchiseUseCase.updateName(id, "New")).thenReturn(Mono.just(franchise("New")));
+
+        webTestClient.put().uri(BASE + "/{id}", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("name", "  New  "))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.name").isEqualTo("New");
+
+        verify(franchiseUseCase).updateName(id, "New");
     }
 
     @Test
     void update_returns404WhenMissing() {
-        when(updateFranchiseUseCase.updateFranchise(any(), any()))
+        when(franchiseUseCase.updateName(id, "New"))
                 .thenReturn(Mono.error(new FranchiseNotFoundException(id)));
 
         webTestClient.put().uri(BASE + "/{id}", id)
@@ -212,12 +232,12 @@ class FranchiseControllerTest {
                 .exchange()
                 .expectStatus().isBadRequest();
 
-        verify(updateFranchiseUseCase, never()).updateFranchise(any(), any());
+        verify(franchiseUseCase, never()).updateName(any(), any());
     }
 
     @Test
     void delete_returns204WhenDeleted() {
-        when(deleteFranchiseUseCase.deleteFranchise(id)).thenReturn(Mono.empty());
+        when(franchiseUseCase.deleteFranchise(id)).thenReturn(Mono.empty());
 
         webTestClient.delete().uri(BASE + "/{id}", id)
                 .exchange()
@@ -227,7 +247,7 @@ class FranchiseControllerTest {
 
     @Test
     void delete_returns409WhenFranchiseHasBranches() {
-        when(deleteFranchiseUseCase.deleteFranchise(id))
+        when(franchiseUseCase.deleteFranchise(id))
                 .thenReturn(Mono.error(new ResourceHasDependentsException("Franchise", id, "branches")));
 
         webTestClient.delete().uri(BASE + "/{id}", id)
@@ -240,7 +260,7 @@ class FranchiseControllerTest {
 
     @Test
     void delete_returns404WhenMissing() {
-        when(deleteFranchiseUseCase.deleteFranchise(id)).thenReturn(Mono.error(new FranchiseNotFoundException(id)));
+        when(franchiseUseCase.deleteFranchise(id)).thenReturn(Mono.error(new FranchiseNotFoundException(id)));
 
         webTestClient.delete().uri(BASE + "/{id}", id)
                 .exchange()

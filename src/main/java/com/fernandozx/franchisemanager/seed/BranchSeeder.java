@@ -1,8 +1,7 @@
 package com.fernandozx.franchisemanager.seed;
 
-import com.fernandozx.franchisemanager.application.port.in.branch.CreateBranchUseCase;
-import com.fernandozx.franchisemanager.application.port.in.branch.ListBranchUseCase;
-import com.fernandozx.franchisemanager.application.port.in.franchise.ListFranchiseUseCase;
+import com.fernandozx.franchisemanager.application.port.in.branch.BranchUseCase;
+import com.fernandozx.franchisemanager.application.port.in.franchise.FranchiseUseCase;
 import com.fernandozx.franchisemanager.domain.model.Branch;
 import com.fernandozx.franchisemanager.domain.model.Franchise;
 import lombok.RequiredArgsConstructor;
@@ -32,9 +31,8 @@ public class BranchSeeder {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(60);
 
-    private final ListFranchiseUseCase listFranchiseUseCase;
-    private final ListBranchUseCase listBranchUseCase;
-    private final CreateBranchUseCase createBranchUseCase;
+    private final FranchiseUseCase franchiseUseCase;
+    private final BranchUseCase branchUseCase;
 
     /** Siembra las sucursales al arrancar y registra cuántas creó. */
     @EventListener(ApplicationReadyEvent.class)
@@ -46,19 +44,19 @@ public class BranchSeeder {
 
     /** @return cuántas sucursales se crearon; solo recorre las franquicias sembradas, nunca las del usuario */
     Mono<Long> seed() {
-        return listFranchiseUseCase.getAllFranchises()
-                .filter(franchise -> FranchiseSeeder.FRANCHISE_NAMES.contains(franchise.getName()))
+        return franchiseUseCase.getAllFranchises()
+                .filter(franchise -> FranchiseSeeder.FRANCHISE_NAMES.contains(franchise.name()))
                 .concatMap(this::seedBranches)
                 .reduce(0L, Long::sum);
     }
 
     /** Crea las sucursales de {@code SeedData} que la franquicia todavía no tiene. */
     private Mono<Long> seedBranches(Franchise franchise) {
-        return listBranchUseCase.getBranchesByFranchise(franchise.getId())
-                .map(Branch::getName)
+        return branchUseCase.getBranchesByFranchise(franchise.id())
+                .map(Branch::name)
                 .collect(Collectors.toSet())
                 .flatMapMany(existing -> missingBranches(franchise, existing))
-                .concatMap(createBranchUseCase::createBranch)
+                .concatMap(branchUseCase::createBranch)
                 .count();
     }
 
@@ -67,7 +65,7 @@ public class BranchSeeder {
         return Flux.fromIterable(SeedData.BRANCH_NAMES)
                 .filter(name -> !existing.contains(name))
                 .map(name -> Branch.builder()
-                        .franchiseId(franchise.getId())
+                        .franchiseId(franchise.id())
                         .name(name)
                         .build());
     }

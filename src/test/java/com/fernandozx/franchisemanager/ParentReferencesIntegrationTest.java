@@ -3,6 +3,7 @@ package com.fernandozx.franchisemanager;
 import com.fernandozx.franchisemanager.application.port.out.BranchRepositoryPort;
 import com.fernandozx.franchisemanager.application.port.out.FranchiseRepositoryPort;
 import com.fernandozx.franchisemanager.application.port.out.ProductRepositoryPort;
+import com.fernandozx.franchisemanager.domain.exception.BranchAlreadyExistsException;
 import com.fernandozx.franchisemanager.domain.exception.ProductAlreadyExistsException;
 import com.fernandozx.franchisemanager.domain.model.Branch;
 import com.fernandozx.franchisemanager.domain.model.Franchise;
@@ -55,53 +56,107 @@ class ParentReferencesIntegrationTest {
     }
 
     @Test
-    void productName_isUniqueWithinBranch() {
-        Branch branch = newBranch(newFranchise().getId(), "Main");
-        createProduct(branch.getId(), "Burger").block();
+    void branchName_isUniqueWithinFranchise() {
+        UUID franchiseId = newFranchise().id();
+        newBranch(franchiseId, "Main");
 
-        StepVerifier.create(createProduct(branch.getId(), "Burger"))
+        StepVerifier.create(branchRepositoryPort.create(
+                        Branch.builder().id(UUID.randomUUID()).franchiseId(franchiseId).name("Main").build()))
+                .expectError(BranchAlreadyExistsException.class)
+                .verify();
+    }
+
+    @Test
+    void branchName_isUniqueIgnoringCase() {
+        UUID franchiseId = newFranchise().id();
+        newBranch(franchiseId, "Main");
+
+        StepVerifier.create(branchRepositoryPort.create(
+                        Branch.builder().id(UUID.randomUUID()).franchiseId(franchiseId).name("MAIN").build()))
+                .expectError(BranchAlreadyExistsException.class)
+                .verify();
+    }
+
+    @Test
+    void branchName_canRepeatAcrossFranchises() {
+        newBranch(newFranchise().id(), "Main");
+        UUID otherFranchiseId = newFranchise().id();
+
+        StepVerifier.create(branchRepositoryPort.create(
+                        Branch.builder().id(UUID.randomUUID()).franchiseId(otherFranchiseId).name("Main").build()))
+                .assertNext(saved -> assertThat(saved.franchiseId()).isEqualTo(otherFranchiseId))
+                .verifyComplete();
+    }
+
+    @Test
+    void renamingBranch_toNameTakenInSameFranchise_fails() {
+        UUID franchiseId = newFranchise().id();
+        newBranch(franchiseId, "Main");
+        Branch north = newBranch(franchiseId, "North");
+
+        StepVerifier.create(branchRepositoryPort.updateName(north.id(), "Main"))
+                .expectError(BranchAlreadyExistsException.class)
+                .verify();
+    }
+
+    @Test
+    void renamingBranch_toNameUsedInAnotherFranchise_succeeds() {
+        newBranch(newFranchise().id(), "Main");
+        Branch north = newBranch(newFranchise().id(), "North");
+
+        StepVerifier.create(branchRepositoryPort.updateName(north.id(), "Main"))
+                .assertNext(updated -> assertThat(updated.name()).isEqualTo("Main"))
+                .verifyComplete();
+    }
+
+    @Test
+    void productName_isUniqueWithinBranch() {
+        Branch branch = newBranch(newFranchise().id(), "Main");
+        createProduct(branch.id(), "Burger").block();
+
+        StepVerifier.create(createProduct(branch.id(), "Burger"))
                 .expectError(ProductAlreadyExistsException.class)
                 .verify();
     }
 
     @Test
     void productName_canRepeatAcrossBranches() {
-        UUID franchiseId = newFranchise().getId();
+        UUID franchiseId = newFranchise().id();
         Branch north = newBranch(franchiseId, "North");
         Branch south = newBranch(franchiseId, "South");
-        createProduct(north.getId(), "Burger").block();
+        createProduct(north.id(), "Burger").block();
 
-        StepVerifier.create(createProduct(south.getId(), "Burger"))
-                .assertNext(saved -> assertThat(saved.getBranchId()).isEqualTo(south.getId()))
+        StepVerifier.create(createProduct(south.id(), "Burger"))
+                .assertNext(saved -> assertThat(saved.branchId()).isEqualTo(south.id()))
                 .verifyComplete();
     }
 
     @Test
     void renamingProduct_toNameTakenInSameBranch_fails() {
-        Branch branch = newBranch(newFranchise().getId(), "Main");
-        createProduct(branch.getId(), "Burger").block();
-        Product fries = createProduct(branch.getId(), "Fries").block();
+        Branch branch = newBranch(newFranchise().id(), "Main");
+        createProduct(branch.id(), "Burger").block();
+        Product fries = createProduct(branch.id(), "Fries").block();
 
-        StepVerifier.create(productRepositoryPort.save(new Product(fries.getId(), branch.getId(), "Burger", 1)))
+        StepVerifier.create(productRepositoryPort.updateName(fries.id(), "Burger"))
                 .expectError(ProductAlreadyExistsException.class)
                 .verify();
     }
 
     @Test
     void findByParent_returnsOnlyChildrenOfThatParent() {
-        UUID franchiseA = newFranchise().getId();
-        UUID franchiseB = newFranchise().getId();
+        UUID franchiseA = newFranchise().id();
+        UUID franchiseB = newFranchise().id();
         Branch a1 = newBranch(franchiseA, "A1");
         newBranch(franchiseA, "A2");
         newBranch(franchiseB, "B1");
-        createProduct(a1.getId(), "Burger").block();
-        createProduct(a1.getId(), "Fries").block();
+        createProduct(a1.id(), "Burger").block();
+        createProduct(a1.id(), "Fries").block();
 
-        StepVerifier.create(branchRepositoryPort.findByFranchiseId(franchiseA).map(Branch::getName).sort())
+        StepVerifier.create(branchRepositoryPort.findByFranchiseId(franchiseA).map(Branch::name).sort())
                 .expectNext("A1", "A2")
                 .verifyComplete();
 
-        StepVerifier.create(productRepositoryPort.findByBranchId(a1.getId()).map(Product::getName).sort())
+        StepVerifier.create(productRepositoryPort.findByBranchId(a1.id(), 0, 10).map(Product::name).sort())
                 .expectNext("Burger", "Fries")
                 .verifyComplete();
     }

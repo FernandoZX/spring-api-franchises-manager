@@ -46,3 +46,7 @@ out/
 crash.log
 terraform.tfvars
 *.auto.tfvars
+
+### Python ###
+__pycache__/
+*.pyc

@@ -1,12 +1,12 @@
 package com.fernandozx.franchisemanager.infrastructure.adapter.in.rest.advice;
 
+import com.fernandozx.franchisemanager.domain.exception.BranchAlreadyExistsException;
 import com.fernandozx.franchisemanager.domain.exception.BranchNotFoundException;
 import com.fernandozx.franchisemanager.domain.exception.FranchiseAlreadyExistsException;
 import com.fernandozx.franchisemanager.domain.exception.FranchiseNotFoundException;
 import com.fernandozx.franchisemanager.domain.exception.ProductAlreadyExistsException;
 import com.fernandozx.franchisemanager.domain.exception.ProductNotFoundException;
 import com.fernandozx.franchisemanager.domain.exception.ResourceHasDependentsException;
-import com.fernandozx.franchisemanager.domain.exception.ResourceNotAssociatedException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -14,6 +14,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.bind.support.WebExchangeBindException;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.LinkedHashMap;
@@ -24,7 +25,7 @@ import java.util.Map;
  * los controladores no tienen que capturar errores.
  *
  * <ul>
- *   <li>{@code 404}: recurso inexistente o que no pertenece al padre indicado en la ruta.</li>
+ *   <li>{@code 404}: recurso inexistente.</li>
  *   <li>{@code 409}: nombre duplicado o borrado de un recurso que aún tiene hijos.</li>
  *   <li>{@code 400}: validación fallida o petición mal formada.</li>
  *   <li>{@code 500}: cualquier error no previsto (el detalle solo va al log).</li>
@@ -34,12 +35,11 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    /** {@code 404}: no existe el recurso, o existe pero no es del padre de la ruta. */
+    /** {@code 404}: no existe el recurso. */
     @ExceptionHandler({
             FranchiseNotFoundException.class,
             BranchNotFoundException.class,
-            ProductNotFoundException.class,
-            ResourceNotAssociatedException.class
+            ProductNotFoundException.class
     })
     public ProblemDetail handleNotFound(RuntimeException ex) {
         return problem(HttpStatus.NOT_FOUND, "Resource not found", ex.getMessage());
@@ -64,9 +64,10 @@ public class GlobalExceptionHandler {
         return problem;
     }
 
-    /** {@code 409}: el nombre ya existe (franquicia global o producto dentro de su sucursal). */
+    /** {@code 409}: el nombre ya existe (franquicia global, sucursal dentro de su franquicia o producto dentro de su sucursal). */
     @ExceptionHandler({
             FranchiseAlreadyExistsException.class,
+            BranchAlreadyExistsException.class,
             ProductAlreadyExistsException.class
     })
     public ProblemDetail handleAlreadyExists(RuntimeException ex) {
@@ -94,6 +95,17 @@ public class GlobalExceptionHandler {
         log.error("Unexpected error", ex);
         return problem(HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error",
                 "An unexpected error occurred");
+    }
+
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ProblemDetail handleParameterValidation(HandlerMethodValidationException ex) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        ex.getParameterValidationResults().forEach(result -> errors.putIfAbsent(
+                result.getMethodParameter().getParameterName(),
+                result.getResolvableErrors().getFirst().getDefaultMessage()));
+        ProblemDetail problem = problem(HttpStatus.BAD_REQUEST, "Validation failed", "One or more parameters are invalid");
+        problem.setProperty("errors", errors);
+        return problem;
     }
 
     /** Arma el {@code ProblemDetail} con estado, título y detalle. */

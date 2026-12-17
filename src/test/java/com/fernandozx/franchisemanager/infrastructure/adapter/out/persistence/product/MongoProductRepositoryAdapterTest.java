@@ -1,74 +1,111 @@
 package com.fernandozx.franchisemanager.infrastructure.adapter.out.persistence.product;
 
+import com.fernandozx.franchisemanager.TestcontainersConfiguration;
+import com.fernandozx.franchisemanager.application.port.out.ProductRepositoryPort;
 import com.fernandozx.franchisemanager.domain.exception.ProductAlreadyExistsException;
 import com.fernandozx.franchisemanager.domain.model.Product;
-import org.junit.jupiter.api.BeforeEach;
+import com.fernandozx.franchisemanager.domain.model.TopProductRow;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.DuplicateKeyException;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-import reactor.core.publisher.Flux;
-import reactor.core.publisher.Mono;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.mongodb.core.ReactiveMongoTemplate;
+import org.springframework.data.mongodb.core.query.Query;
 import reactor.test.StepVerifier;
 
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
-@ExtendWith(MockitoExtension.class)
+/**
+ * Valida el adaptador de productos contra un Mongo real (Testcontainers): las migraciones crean el índice
+ * único {@code {branchId, name}} (sin distinguir mayúsculas) y el validador de esquema. Cada prueba usa su
+ * propia sucursal, así que no depende de lo que haya en la colección.
+ */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest(properties = "app.seed.enabled=false")
 class MongoProductRepositoryAdapterTest {
 
-    @Mock
-    private SpringDataProductRepository springDataRepository;
+    @Autowired
+    private ProductRepositoryPort adapter;
 
-    private MongoProductRepositoryAdapter adapter;
+    @Autowired
+    private ReactiveMongoTemplate mongoTemplate;
 
-    private final UUID id = UUID.randomUUID();
     private final UUID branchId = UUID.randomUUID();
 
-    @BeforeEach
-    void setUp() {
-        adapter = new MongoProductRepositoryAdapter(springDataRepository, new ProductPersistenceMapper());
+    private Product create(UUID branchId, String name, int stock) {
+        return adapter.create(Product.builder().id(UUID.randomUUID()).branchId(branchId).name(name).stock(stock).build())
+                .block();
     }
 
-    private ProductDocument document(String name, int stock) {
-        return ProductDocument.builder().id(id).branchId(branchId).name(name).stock(stock).build();
+    private Product create(String name, int stock) {
+        return create(branchId, name, stock);
     }
 
-    private Product product(String name, int stock) {
-        return Product.builder().id(id).branchId(branchId).name(name).stock(stock).build();
+    private long count() {
+        return mongoTemplate.count(new Query(), ProductDocument.class).block();
     }
+
+    private Map<UUID, TopProductRow> topByBranch(UUID... branchIds) {
+        return adapter.findTopProductPerBranch(List.of(branchIds))
+                .collect(Collectors.toMap(TopProductRow::branchId, Function.identity()))
+                .block();
+    }
+
+    // ---------- create ----------
 
     @Test
-    void create_insertsAndMapsBackToDomain() {
-        when(springDataRepository.insert(any(ProductDocument.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+    void create_persistsTheProductAndMapsItBack() {
+        UUID id = UUID.randomUUID();
 
-        StepVerifier.create(adapter.create(product("Burger", 5)))
+        StepVerifier.create(adapter.create(
+                        Product.builder().id(id).branchId(branchId).name("Burger").stock(5).build()))
                 .assertNext(saved -> {
-                    assertThat(saved.getId()).isEqualTo(id);
-                    assertThat(saved.getBranchId()).isEqualTo(branchId);
-                    assertThat(saved.getName()).isEqualTo("Burger");
-                    assertThat(saved.getStock()).isEqualTo(5);
+                    assertThat(saved.id()).isEqualTo(id);
+                    assertThat(saved.branchId()).isEqualTo(branchId);
+                    assertThat(saved.name()).isEqualTo("Burger");
+                    assertThat(saved.stock()).isEqualTo(5);
                 })
                 .verifyComplete();
 
-        verify(springDataRepository, never()).save(any(ProductDocument.class));
+        StepVerifier.create(adapter.findById(id))
+                .assertNext(found -> {
+                    assertThat(found.name()).isEqualTo("Burger");
+                    assertThat(found.stock()).isEqualTo(5);
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    void create_neverReplacesAnExistingDocument() {
+        Product original = create("Burger", 5);
+        long before = count();
+
+        StepVerifier.create(adapter.create(
+                        Product.builder().id(original.id()).branchId(branchId).name("Other").stock(99).build()))
+                .expectError()
+                .verify();
+
+        StepVerifier.create(adapter.findById(original.id()))
+                .assertNext(found -> {
+                    assertThat(found.name()).isEqualTo("Burger");
+                    assertThat(found.stock()).isEqualTo(5);
+                })
+                .verifyComplete();
+        assertThat(count()).isEqualTo(before);
     }
 
     @Test
     void create_translatesDuplicateKeyToAlreadyExistsInBranch() {
-        when(springDataRepository.insert(any(ProductDocument.class))).thenReturn(Mono.error(new DuplicateKeyException("dup")));
+        create("Burger", 5);
 
-        StepVerifier.create(adapter.create(product("Burger", 5)))
+        StepVerifier.create(adapter.create(
+                        Product.builder().id(UUID.randomUUID()).branchId(branchId).name("Burger").stock(1).build()))
                 .expectErrorSatisfies(error -> assertThat(error)
                         .isInstanceOf(ProductAlreadyExistsException.class)
                         .hasMessageContaining("Burger")
@@ -77,140 +114,318 @@ class MongoProductRepositoryAdapterTest {
     }
 
     @Test
-    void save_persistsProductWithItsBranch() {
-        when(springDataRepository.save(any(ProductDocument.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+    void create_treatsNamesThatDifferOnlyInCaseAsDuplicates() {
+        create("Burger", 5);
 
-        StepVerifier.create(adapter.save(product("Burger", 12)))
-                .assertNext(saved -> assertThat(saved.getStock()).isEqualTo(12))
-                .verifyComplete();
-
-        ArgumentCaptor<ProductDocument> captor = ArgumentCaptor.forClass(ProductDocument.class);
-        verify(springDataRepository).save(captor.capture());
-        assertThat(captor.getValue().getId()).isEqualTo(id);
-        assertThat(captor.getValue().getBranchId()).isEqualTo(branchId);
-        assertThat(captor.getValue().getStock()).isEqualTo(12);
-    }
-
-    @Test
-    void save_translatesDuplicateKeyToAlreadyExists() {
-        when(springDataRepository.save(any(ProductDocument.class))).thenReturn(Mono.error(new DuplicateKeyException("dup")));
-
-        StepVerifier.create(adapter.save(product("Taken", 1)))
+        StepVerifier.create(adapter.create(
+                        Product.builder().id(UUID.randomUUID()).branchId(branchId).name("BURGER").stock(1).build()))
                 .expectError(ProductAlreadyExistsException.class)
                 .verify();
     }
 
     @Test
-    void findById_mapsDocumentToDomain() {
-        when(springDataRepository.findById(id)).thenReturn(Mono.just(document("Burger", 5)));
+    void create_allowsTheSameNameInAnotherBranch() {
+        create("Burger", 5);
+        UUID otherBranch = UUID.randomUUID();
 
-        StepVerifier.create(adapter.findById(id))
+        StepVerifier.create(adapter.create(
+                        Product.builder().id(UUID.randomUUID()).branchId(otherBranch).name("Burger").stock(1).build()))
+                .assertNext(saved -> assertThat(saved.branchId()).isEqualTo(otherBranch))
+                .verifyComplete();
+    }
+
+    // ---------- updateName ----------
+
+    @Test
+    void updateName_changesOnlyTheNameAndKeepsStockAndBranch() {
+        Product product = create("Burger", 7);
+
+        StepVerifier.create(adapter.updateName(product.id(), "Burger XL"))
+                .assertNext(updated -> {
+                    assertThat(updated.id()).isEqualTo(product.id());
+                    assertThat(updated.branchId()).isEqualTo(branchId);
+                    assertThat(updated.name()).isEqualTo("Burger XL");
+                    assertThat(updated.stock()).isEqualTo(7);
+                })
+                .verifyComplete();
+
+        StepVerifier.create(adapter.findById(product.id()))
                 .assertNext(found -> {
-                    assertThat(found.getBranchId()).isEqualTo(branchId);
-                    assertThat(found.getName()).isEqualTo("Burger");
-                    assertThat(found.getStock()).isEqualTo(5);
+                    assertThat(found.name()).isEqualTo("Burger XL");
+                    assertThat(found.stock()).isEqualTo(7);
                 })
                 .verifyComplete();
     }
+
+    @Test
+    void updateName_completesEmptyAndDoesNotUpsertWhenTheProductDoesNotExist() {
+        UUID missing = UUID.randomUUID();
+        long before = count();
+
+        StepVerifier.create(adapter.updateName(missing, "Ghost"))
+                .verifyComplete();
+
+        StepVerifier.create(adapter.findById(missing)).verifyComplete();
+        assertThat(count()).isEqualTo(before);
+    }
+
+    @Test
+    void updateName_translatesDuplicateKeyToAlreadyExists() {
+        create("Burger", 5);
+        Product fries = create("Fries", 3);
+
+        StepVerifier.create(adapter.updateName(fries.id(), "Burger"))
+                .expectErrorSatisfies(error -> assertThat(error)
+                        .isInstanceOf(ProductAlreadyExistsException.class)
+                        .hasMessageContaining("Burger"))
+                .verify();
+
+        StepVerifier.create(adapter.updateName(fries.id(), "BURGER"))
+                .expectError(ProductAlreadyExistsException.class)
+                .verify();
+
+        StepVerifier.create(adapter.findById(fries.id()))
+                .assertNext(found -> assertThat(found.name()).isEqualTo("Fries"))
+                .verifyComplete();
+    }
+
+    @Test
+    void updateName_toANameUsedInAnotherBranchSucceeds() {
+        create(UUID.randomUUID(), "Burger", 5);
+        Product fries = create("Fries", 3);
+
+        StepVerifier.create(adapter.updateName(fries.id(), "Burger"))
+                .assertNext(updated -> assertThat(updated.name()).isEqualTo("Burger"))
+                .verifyComplete();
+    }
+
+    @Test
+    void updateName_toTheSameNameItAlreadyHasSucceeds() {
+        Product product = create("Burger", 5);
+
+        StepVerifier.create(adapter.updateName(product.id(), "Burger"))
+                .assertNext(updated -> assertThat(updated.name()).isEqualTo("Burger"))
+                .verifyComplete();
+    }
+
+    // ---------- updateStock ----------
+
+    @Test
+    void updateStock_changesOnlyTheStockAndKeepsName() {
+        Product product = create("Burger", 5);
+
+        StepVerifier.create(adapter.updateStock(product.id(), 20))
+                .assertNext(updated -> {
+                    assertThat(updated.name()).isEqualTo("Burger");
+                    assertThat(updated.branchId()).isEqualTo(branchId);
+                    assertThat(updated.stock()).isEqualTo(20);
+                })
+                .verifyComplete();
+
+        StepVerifier.create(adapter.findById(product.id()))
+                .assertNext(found -> assertThat(found.stock()).isEqualTo(20))
+                .verifyComplete();
+    }
+
+    @Test
+    void updateStock_acceptsZero() {
+        Product product = create("Burger", 5);
+
+        StepVerifier.create(adapter.updateStock(product.id(), 0))
+                .assertNext(updated -> assertThat(updated.stock()).isZero())
+                .verifyComplete();
+    }
+
+    @Test
+    void updateStock_completesEmptyAndDoesNotUpsertWhenTheProductDoesNotExist() {
+        UUID missing = UUID.randomUUID();
+        long before = count();
+
+        StepVerifier.create(adapter.updateStock(missing, 20))
+                .verifyComplete();
+
+        StepVerifier.create(adapter.findById(missing)).verifyComplete();
+        assertThat(count()).isEqualTo(before);
+    }
+
+    // ---------- lecturas ----------
 
     @Test
     void findById_completesEmptyWhenMissing() {
-        when(springDataRepository.findById(id)).thenReturn(Mono.empty());
-
-        StepVerifier.create(adapter.findById(id))
+        StepVerifier.create(adapter.findById(UUID.randomUUID()))
                 .verifyComplete();
     }
 
     @Test
-    void findAll_mapsEveryDocument() {
-        when(springDataRepository.findAll()).thenReturn(Flux.just(document("A", 1), document("B", 2)));
+    void findByBranchIdPaged_ordersByNameAndSplitsIntoConsecutivePages() {
+        // Se insertan desordenados a propósito: el orden debe venir de la consulta, no de la inserción
+        for (String name : List.of("Delta", "Alfa", "Echo", "Charlie", "Bravo")) {
+            create(name, 1);
+        }
+        create(UUID.randomUUID(), "Aaa-other-branch", 1);
 
-        StepVerifier.create(adapter.findAll().map(Product::getName))
-                .expectNext("A", "B")
+        StepVerifier.create(adapter.findByBranchId(branchId, 0, 2).map(Product::name))
+                .expectNext("Alfa", "Bravo")
+                .verifyComplete();
+        StepVerifier.create(adapter.findByBranchId(branchId, 1, 2).map(Product::name))
+                .expectNext("Charlie", "Delta")
+                .verifyComplete();
+        StepVerifier.create(adapter.findByBranchId(branchId, 2, 2).map(Product::name))
+                .expectNext("Echo")
                 .verifyComplete();
     }
 
     @Test
-    void findByBranchIdPaged_requestsPageSortedByNameAndMapsDocuments() {
-        when(springDataRepository.findByBranchIdOrderByNameAsc(eq(branchId), any(Pageable.class)))
-                .thenReturn(Flux.just(document("A", 1), document("B", 2)));
+    void findByBranchIdPaged_completesEmptyWhenThePageIsPastTheEnd() {
+        create("Alfa", 1);
 
-        StepVerifier.create(adapter.findByBranchId(branchId, 1, 10).map(Product::getName))
-                .expectNext("A", "B")
-                .verifyComplete();
-
-        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
-        verify(springDataRepository).findByBranchIdOrderByNameAsc(eq(branchId), captor.capture());
-        Pageable pageable = captor.getValue();
-        assertThat(pageable.getPageNumber()).isEqualTo(1);
-        assertThat(pageable.getPageSize()).isEqualTo(10);
-        assertThat(pageable.getSort()).isEqualTo(Sort.by("name"));
-    }
-
-    @Test
-    void findByBranchIdPaged_completesEmptyWhenPageHasNoData() {
-        when(springDataRepository.findByBranchIdOrderByNameAsc(eq(branchId), any(Pageable.class)))
-                .thenReturn(Flux.empty());
-
-        StepVerifier.create(adapter.findByBranchId(branchId, 9, 20))
+        StepVerifier.create(adapter.findByBranchId(branchId, 5, 20))
                 .verifyComplete();
     }
 
     @Test
-    void findByBranchId_mapsEveryDocumentOfThatBranch() {
-        when(springDataRepository.findByBranchIdOrderByNameAsc(branchId)).thenReturn(Flux.just(document("A", 1), document("B", 2)));
+    void findByBranchIdPaged_pagesNeitherRepeatNorSkipProducts() {
+        for (int i = 0; i < 12; i++) {
+            create(String.format("Product-%02d", i), i);
+        }
 
-        StepVerifier.create(adapter.findByBranchId(branchId).map(Product::getName))
-                .expectNext("A", "B")
+        StepVerifier.create(adapter.findByBranchId(branchId, 0, 5)
+                        .concatWith(adapter.findByBranchId(branchId, 1, 5))
+                        .concatWith(adapter.findByBranchId(branchId, 2, 5))
+                        .map(Product::name).collectList())
+                .assertNext(names -> assertThat(names)
+                        .hasSize(12)
+                        .doesNotHaveDuplicates()
+                        .isSorted())
                 .verifyComplete();
     }
 
-    @Test
-    void existsByBranchId_delegatesToRepository() {
-        when(springDataRepository.existsByBranchId(branchId)).thenReturn(Mono.just(false));
+    // ---------- findTopProductPerBranch ----------
 
-        StepVerifier.create(adapter.existsByBranchId(branchId))
-                .expectNext(false)
-                .verifyComplete();
+    @Test
+    void findTopProductPerBranch_returnsTheProductWithMostStockOfEachBranch() {
+        UUID other = UUID.randomUUID();
+        // El de más stock no es el primero por nombre ni el primero insertado
+        create("Alfa", 10);
+        Product zeta = create("Zeta", 20);
+        create("Medio", 15);
+        Product otherTop = create(other, "Solo", 3);
+
+        Map<UUID, TopProductRow> top = topByBranch(branchId, other);
+
+        assertThat(top).hasSize(2);
+        assertThat(top.get(branchId).productId()).isEqualTo(zeta.id());
+        assertThat(top.get(branchId).productName()).isEqualTo("Zeta");
+        assertThat(top.get(branchId).stock()).isEqualTo(20);
+        assertThat(top.get(other).productId()).isEqualTo(otherTop.id());
     }
 
     @Test
-    void findByBranchIdOrderByStockDesc_mapsEveryDocumentKeepingTheRepositoryOrder() {
-        when(springDataRepository.findByBranchIdOrderByStockDescNameAsc(branchId))
-                .thenReturn(Flux.just(document("Burger", 40), document("Fries", 10)));
+    void findTopProductPerBranch_breaksStockTiesByNameAscending() {
+        // Tres empatados a 10, insertados sin orden alfabético; gana el primero por nombre
+        create("Cherry", 10);
+        Product apple = create("Apple", 10);
+        create("Banana", 10);
+        create("Lower stock", 9);
 
-        StepVerifier.create(adapter.findByBranchIdOrderByStockDesc(branchId))
-                .assertNext(first -> {
-                    assertThat(first.getName()).isEqualTo("Burger");
-                    assertThat(first.getStock()).isEqualTo(40);
+        Map<UUID, TopProductRow> top = topByBranch(branchId);
+
+        assertThat(top).hasSize(1);
+        assertThat(top.get(branchId).productId()).isEqualTo(apple.id());
+        assertThat(top.get(branchId).productName()).isEqualTo("Apple");
+        assertThat(top.get(branchId).stock()).isEqualTo(10);
+    }
+
+    @Test
+    void findTopProductPerBranch_tieOnlyAppliesToTheHighestStock() {
+        // "Alfa" va antes por nombre, pero no empata con el máximo
+        create("Alfa", 5);
+        create("Zeta", 8);
+        Product yota = create("Yota", 8);
+
+        Map<UUID, TopProductRow> top = topByBranch(branchId);
+
+        assertThat(top.get(branchId).productId()).isEqualTo(yota.id());
+        assertThat(top.get(branchId).productName()).isEqualTo("Yota");
+    }
+
+    @Test
+    void findTopProductPerBranch_resolvesTiesIndependentlyInEachBranch() {
+        UUID other = UUID.randomUUID();
+        create("Burger", 4);
+        Product fries = create("Fries", 4);
+        Product otherBeta = create(other, "Beta", 7);
+        create(other, "Gamma", 7);
+
+        Map<UUID, TopProductRow> top = topByBranch(branchId, other);
+
+        assertThat(top.get(branchId).productName()).isEqualTo("Burger");
+        assertThat(top.get(branchId).productId()).isNotEqualTo(fries.id());
+        assertThat(top.get(other).productId()).isEqualTo(otherBeta.id());
+    }
+
+    @Test
+    void findTopProductPerBranch_whenEveryProductHasZeroStockPicksTheFirstByName() {
+        create("Mango", 0);
+        Product apple = create("Apple", 0);
+
+        Map<UUID, TopProductRow> top = topByBranch(branchId);
+
+        assertThat(top.get(branchId).productId()).isEqualTo(apple.id());
+        assertThat(top.get(branchId).stock()).isZero();
+    }
+
+    @Test
+    void findTopProductPerBranch_ignoresBranchesThatWereNotRequested() {
+        UUID notRequested = UUID.randomUUID();
+        create("Burger", 1);
+        create(notRequested, "Huge", 1000);
+
+        Map<UUID, TopProductRow> top = topByBranch(branchId);
+
+        assertThat(top).containsOnlyKeys(branchId);
+        assertThat(top.get(branchId).productName()).isEqualTo("Burger");
+    }
+
+    @Test
+    void findTopProductPerBranch_omitsRequestedBranchesWithoutProducts() {
+        UUID empty = UUID.randomUUID();
+        create("Burger", 1);
+
+        Map<UUID, TopProductRow> top = topByBranch(branchId, empty);
+
+        assertThat(top).containsOnlyKeys(branchId);
+    }
+
+    @Test
+    void findTopProductPerBranch_completesEmptyWhenNoBranchIsRequested() {
+        create("Burger", 1);
+
+        StepVerifier.create(adapter.findTopProductPerBranch(List.of()))
+                .verifyComplete();
+    }
+
+    // ---------- borrado ----------
+
+    @Test
+    void deleteById_removesTheProductAndReturnsIt() {
+        Product product = create("Burger", 5);
+
+        StepVerifier.create(adapter.deleteById(product.id()))
+                .assertNext(deleted -> {
+                    assertThat(deleted.id()).isEqualTo(product.id());
+                    assertThat(deleted.branchId()).isEqualTo(branchId);
+                    assertThat(deleted.name()).isEqualTo("Burger");
                 })
-                .assertNext(second -> assertThat(second.getStock()).isEqualTo(10))
                 .verifyComplete();
+
+        StepVerifier.create(adapter.findById(product.id())).verifyComplete();
     }
 
     @Test
-    void findByBranchIdOrderByStockDesc_completesEmptyWhenBranchHasNoProducts() {
-        when(springDataRepository.findByBranchIdOrderByStockDescNameAsc(branchId)).thenReturn(Flux.empty());
-
-        StepVerifier.create(adapter.findByBranchIdOrderByStockDesc(branchId))
+    void deleteById_completesEmptyWhenTheProductDoesNotExist() {
+        StepVerifier.create(adapter.deleteById(UUID.randomUUID()))
                 .verifyComplete();
     }
 
-    @Test
-    void delete_emitsTrueWhenDocumentRemoved() {
-        when(springDataRepository.removeById(id)).thenReturn(Mono.just(1L));
-
-        StepVerifier.create(adapter.delete(id))
-                .expectNext(true)
-                .verifyComplete();
-    }
-
-    @Test
-    void delete_emitsFalseWhenNothingRemoved() {
-        when(springDataRepository.removeById(id)).thenReturn(Mono.just(0L));
-
-        StepVerifier.create(adapter.delete(id))
-                .expectNext(false)
-                .verifyComplete();
-    }
 }

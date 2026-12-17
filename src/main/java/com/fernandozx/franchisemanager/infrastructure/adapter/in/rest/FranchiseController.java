@@ -24,17 +24,13 @@ import java.util.UUID;
 @RequestMapping("/api/v1/franchises")
 @RequiredArgsConstructor
 public class FranchiseController {
-    private final CreateFranchiseUseCase createFranchiseUseCase;
-    private final UpdateFranchiseUseCase updateFranchiseUseCase;
-    private final DeleteFranchiseUseCase deleteFranchiseUseCase;
-    private final GetFranchiseUseCase getFranchiseUseCase;
-    private final ListFranchiseUseCase listFranchiseUseCase;
+    private final FranchiseUseCase franchiseUseCase;
     private final FranchiseRestMapper franchiseRestMapper;
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Mono<FranchiseResponse> create(@Valid @RequestBody FranchiseRequest request) {
-        return createFranchiseUseCase.createFranchise(franchiseRestMapper.toDto(request))
+        return franchiseUseCase.createFranchise(franchiseRestMapper.toDomain(request))
                 .map(franchiseRestMapper::toResponse);
     }
 
@@ -43,14 +39,14 @@ public class FranchiseController {
             @RequestParam(defaultValue = "0") @Min(value = 0, message = "page cannot be negative") int page,
             @RequestParam(defaultValue = "20") @Min(value = 1, message = "size must be at least 1")
             @Max(value = 100, message = "size cannot exceed 100") int size) {
-        return listFranchiseUseCase.getFranchises(page, size)
+        return franchiseUseCase.getFranchises(page, size)
                 .map(franchiseRestMapper::toResponse);
     }
 
     /** Obtiene una franquicia por id. {@code 404} si no existe. */
     @GetMapping("/{id}")
     public Mono<FranchiseResponse> get(@PathVariable UUID id) {
-        return getFranchiseUseCase.getFranchise(id)
+        return franchiseUseCase.getFranchise(id)
                 .map(franchiseRestMapper::toResponse);
     }
 
@@ -58,7 +54,7 @@ public class FranchiseController {
     @PutMapping("/{id}")
     public Mono<FranchiseResponse> update(@PathVariable UUID id,
                                           @Valid @RequestBody FranchiseRequest request) {
-        return updateFranchiseUseCase.updateFranchise(id, franchiseRestMapper.toDto(request))
+        return franchiseUseCase.updateName(id, request.name().strip())
                 .map(franchiseRestMapper::toResponse);
     }
 
@@ -66,6 +62,6 @@ public class FranchiseController {
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public Mono<Void> delete(@PathVariable UUID id) {
-        return deleteFranchiseUseCase.deleteFranchise(id);
+        return franchiseUseCase.deleteFranchise(id);
     }
 }

@@ -2,16 +2,23 @@ package com.fernandozx.franchisemanager.application.service;
 
 import com.fernandozx.franchisemanager.application.port.in.product.*;
 import com.fernandozx.franchisemanager.application.port.out.BranchRepositoryPort;
+import com.fernandozx.franchisemanager.application.port.out.FranchiseRepositoryPort;
 import com.fernandozx.franchisemanager.application.port.out.ProductRepositoryPort;
+import com.fernandozx.franchisemanager.application.port.out.TransactionRunner;
 import com.fernandozx.franchisemanager.domain.exception.BranchNotFoundException;
+import com.fernandozx.franchisemanager.domain.exception.FranchiseNotFoundException;
 import com.fernandozx.franchisemanager.domain.exception.ProductNotFoundException;
-import com.fernandozx.franchisemanager.domain.exception.ResourceNotAssociatedException;
 import com.fernandozx.franchisemanager.domain.model.Branch;
+import com.fernandozx.franchisemanager.domain.model.BranchTopProduct;
 import com.fernandozx.franchisemanager.domain.model.Product;
+import com.fernandozx.franchisemanager.domain.model.TopProductRow;
 import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -19,56 +26,36 @@ import java.util.UUID;
  * actualización es parcial (nombre y/o stock) y el id y la sucursal nunca cambian.
  */
 @RequiredArgsConstructor
-public class ProductService implements CreateProductUseCase, UpdateProductUseCase, GetProductUseCase, DeleteProductUseCase, ListProductUseCase {
+public class ProductService implements ProductUseCase {
 
     private final ProductRepositoryPort productRepositoryPort;
     private final BranchRepositoryPort branchRepositoryPort;
+    private final FranchiseRepositoryPort franchiseRepositoryPort;
+    private final TransactionRunner transactionRunner;
 
     /** {@inheritDoc} Genera un {@code UUID} si el id viene vacío y verifica antes la sucursal. */
     @Override
     public Mono<Product> createProduct(Product product) {
-        if (product.getId() == null) {
-            product.setId(UUID.randomUUID());
-        }
-        // El producto solo puede colgar de una sucursal existente
-        return requireBranch(product.getBranchId())
-                .then(Mono.defer(() -> productRepositoryPort.create(product)));
+        Product toCreate = product.withId(UUID.randomUUID());
+        return transactionRunner.inTransaction(() ->
+                branchRepositoryPort.incrementProductCount(toCreate.branchId(), 1)
+                        .switchIfEmpty(Mono.error(() -> new BranchNotFoundException(toCreate.branchId())))
+                        .then(Mono.defer(() -> productRepositoryPort.create(toCreate))));
     }
 
     @Override
     public Mono<Void> deleteProduct(UUID id) {
-        return productRepositoryPort.delete(id)
-                .filter(Boolean::booleanValue)
-                .switchIfEmpty(Mono.error(() -> new ProductNotFoundException(id)))
+        return transactionRunner.inTransaction(() ->
+                        productRepositoryPort.deleteById(id)
+                                .switchIfEmpty(Mono.error(() -> new ProductNotFoundException(id)))
+                                .flatMap(deleted -> branchRepositoryPort.incrementProductCount(deleted.branchId(), -1)))
                 .then();
-    }
-
-    /** {@inheritDoc} Si el producto es de otra sucursal emite {@code ResourceNotAssociatedException}. */
-    @Override
-    public Mono<Void> deleteProductFromBranch(UUID branchId, UUID productId) {
-        return getProduct(productId)
-                .flatMap(product -> branchId.equals(product.getBranchId())
-                        ? deleteProduct(productId)
-                        : Mono.error(new ResourceNotAssociatedException("Product", productId, "branch", branchId)));
     }
 
     @Override
     public Mono<Product> getProduct(UUID id) {
         return productRepositoryPort.findById(id)
                 .switchIfEmpty(Mono.error(() -> new ProductNotFoundException(id)));
-    }
-
-    @Override
-    public Flux<Product> getProducts() {
-        return productRepositoryPort.findAll();
-    }
-
-    /** {@inheritDoc} Distingue una sucursal sin productos (vacío) de una inexistente (error). */
-    @Override
-    public Flux<Product> getProductsByBranch(UUID branchId) {
-        // Distingue "sucursal sin productos" (vacío) de "sucursal inexistente" (404)
-        return requireBranch(branchId)
-                .thenMany(Flux.defer(() -> productRepositoryPort.findByBranchId(branchId)));
     }
 
     /** {@inheritDoc} Distingue una sucursal sin productos (vacío) de una inexistente (error). */
@@ -79,18 +66,38 @@ public class ProductService implements CreateProductUseCase, UpdateProductUseCas
                 .thenMany(Flux.defer(() -> productRepositoryPort.findByBranchId(branchId, page, size)));
     }
 
-    /** {@inheritDoc} Un campo nulo en {@code product} conserva el valor persistido. */
+    /** {@inheritDoc} Actualiza solo el campo {@code name} en una única operación atómica. */
     @Override
-    public Mono<Product> updateProduct(UUID id, Product product) {
-        // Actualización parcial: solo cambian los campos informados (no nulos).
-        // Id y sucursal siempre se conservan de lo persistido.
-        return getProduct(id)
-                .map(existing -> new Product(
-                        existing.getId(),
-                        existing.getBranchId(),
-                        product.getName() != null ? product.getName() : existing.getName(),
-                        product.getStock() != null ? product.getStock() : existing.getStock()))
-                .flatMap(productRepositoryPort::save);
+    public Mono<Product> updateName(UUID id, String name) {
+        return productRepositoryPort.updateName(id, name)
+                .switchIfEmpty(Mono.error(() -> new ProductNotFoundException(id)));
+    }
+
+    /** {@inheritDoc} Actualiza solo el campo {@code stock} en una única operación atómica. */
+    @Override
+    public Mono<Product> updateStock(UUID id, int stock) {
+        return productRepositoryPort.updateStock(id, stock)
+                .switchIfEmpty(Mono.error(() -> new ProductNotFoundException(id)));
+    }
+    @Override
+    public Flux<BranchTopProduct> getTopStockProductsByFranchise(UUID franchiseId) {
+        return Mono.defer(() -> franchiseRepositoryPort.findById(franchiseId))
+                .switchIfEmpty(Mono.error(() -> new FranchiseNotFoundException(franchiseId)))
+                .flatMapMany(franchise -> branchRepositoryPort.findByFranchiseId(franchiseId)  // ya ordenadas por nombre
+                        .collectList()
+                        .flatMapMany(branches -> {
+                            Map<UUID, TopProductRow> topByBranch = new HashMap<>();
+                            List<UUID> branchIds = branches.stream().map(Branch::id).toList();
+                            return productRepositoryPort.findTopProductPerBranch(branchIds)
+                                    .doOnNext(row -> topByBranch.put(row.branchId(), row))
+                                    .thenMany(Flux.fromIterable(branches))
+                                    .filter(branch -> topByBranch.containsKey(branch.id()))
+                                    .map(branch -> {
+                                        TopProductRow top = topByBranch.get(branch.id());
+                                        return new BranchTopProduct(branch.id(), branch.name(),
+                                                top.productId(), top.productName(), top.stock());
+                                    });
+                        }));
     }
 
     /** Devuelve la sucursal o emite {@code BranchNotFoundException}. */

@@ -11,8 +11,8 @@ public class FranchisePersistenceMapper implements PersistenceMapper<Franchise, 
     @Override
     public FranchiseDocument toDocument(Franchise franchise) {
         return FranchiseDocument.builder()
-                .id(franchise.getId())
-                .name(franchise.getName())
+                .id(franchise.id())
+                .name(franchise.name())
                 .build();
     }
 

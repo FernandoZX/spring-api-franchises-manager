@@ -18,4 +18,5 @@ public class FranchiseDocument {
     @Id
     private UUID id;
     private String name;
+    private long branchCount;
 }

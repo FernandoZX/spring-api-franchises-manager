@@ -1,6 +1,6 @@
 package com.fernandozx.franchisemanager.seed;
 
-import com.fernandozx.franchisemanager.application.port.in.franchise.CreateFranchiseUseCase;
+import com.fernandozx.franchisemanager.application.port.in.franchise.FranchiseUseCase;
 import com.fernandozx.franchisemanager.domain.exception.FranchiseAlreadyExistsException;
 import com.fernandozx.franchisemanager.domain.model.Franchise;
 import org.junit.jupiter.api.Test;
@@ -24,7 +24,7 @@ import static org.mockito.Mockito.when;
 class FranchiseSeederTest {
 
     @Mock
-    private CreateFranchiseUseCase createFranchiseUseCase;
+    private FranchiseUseCase franchiseUseCase;
 
     @InjectMocks
     private FranchiseSeeder seeder;
@@ -37,7 +37,7 @@ class FranchiseSeederTest {
 
     @Test
     void seed_createsAllFranchisesWhenDatabaseIsEmpty() {
-        when(createFranchiseUseCase.createFranchise(any()))
+        when(franchiseUseCase.createFranchise(any()))
                 .thenAnswer(inv -> Mono.just(inv.getArgument(0)));
 
         StepVerifier.create(seeder.seed())
@@ -45,15 +45,15 @@ class FranchiseSeederTest {
                 .verifyComplete();
 
         ArgumentCaptor<Franchise> captor = ArgumentCaptor.forClass(Franchise.class);
-        verify(createFranchiseUseCase, times(15)).createFranchise(captor.capture());
+        verify(franchiseUseCase, times(15)).createFranchise(captor.capture());
         assertThat(captor.getAllValues())
-                .extracting(Franchise::getName)
+                .extracting(Franchise::name)
                 .containsExactlyElementsOf(FranchiseSeeder.FRANCHISE_NAMES);
     }
 
     @Test
     void seed_isIdempotentWhenFranchisesAlreadyExist() {
-        when(createFranchiseUseCase.createFranchise(any()))
+        when(franchiseUseCase.createFranchise(any()))
                 .thenReturn(Mono.error(new FranchiseAlreadyExistsException("exists")));
 
         StepVerifier.create(seeder.seed())
@@ -63,9 +63,9 @@ class FranchiseSeederTest {
 
     @Test
     void seed_countsOnlyNewFranchises() {
-        when(createFranchiseUseCase.createFranchise(any())).thenAnswer(inv -> {
+        when(franchiseUseCase.createFranchise(any())).thenAnswer(inv -> {
             Franchise franchise = inv.getArgument(0);
-            return franchise.getName().startsWith("P")
+            return franchise.name().startsWith("P")
                     ? Mono.error(new FranchiseAlreadyExistsException("exists"))
                     : Mono.just(franchise);
         });
@@ -79,7 +79,7 @@ class FranchiseSeederTest {
 
     @Test
     void seed_propagatesUnexpectedErrors() {
-        when(createFranchiseUseCase.createFranchise(any()))
+        when(franchiseUseCase.createFranchise(any()))
                 .thenReturn(Mono.error(new IllegalStateException("Mongo down")));
 
         StepVerifier.create(seeder.seed())

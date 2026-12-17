@@ -10,14 +10,14 @@ import org.springframework.stereotype.Component;
 public class FranchiseRestMapper {
 
     /** DTO de petición a franquicia de dominio (el id lo genera el caso de uso). */
-    public Franchise toDto(FranchiseRequest request) {
+    public Franchise toDomain(FranchiseRequest request) {
         return Franchise.builder()
-                .name(request.name())
+                .name(request.name().strip())
                 .build();
     }
 
     /** Franquicia de dominio a DTO de respuesta. */
     public FranchiseResponse toResponse(Franchise franchise) {
-        return new FranchiseResponse(franchise.getId(), franchise.getName());
+        return new FranchiseResponse(franchise.id(), franchise.name());
     }
 }

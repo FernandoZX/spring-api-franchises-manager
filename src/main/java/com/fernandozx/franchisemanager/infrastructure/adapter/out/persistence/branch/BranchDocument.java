@@ -20,4 +20,5 @@ public class BranchDocument {
     /** Franquicia dueña de la sucursal (referencia al padre, no se embebe). */
     private UUID franchiseId;
     private String name;
+    private long productCount;
 }

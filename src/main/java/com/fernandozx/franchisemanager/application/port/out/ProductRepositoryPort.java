@@ -1,9 +1,11 @@
 package com.fernandozx.franchisemanager.application.port.out;
 
 import com.fernandozx.franchisemanager.domain.model.Product;
+import com.fernandozx.franchisemanager.domain.model.TopProductRow;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.Collection;
 import java.util.UUID;
 
 /**
@@ -13,20 +15,25 @@ import java.util.UUID;
 public interface ProductRepositoryPort {
     /** Inserta sin reemplazar; emite {@code ProductAlreadyExistsException} si el nombre ya existe en la sucursal. */
     Mono<Product> create(Product product);
-    /** Guarda el producto; emite {@code ProductAlreadyExistsException} si el nombre choca con otro de la sucursal. */
-    Mono<Product> save(Product product);
-    /** Todos los productos, sin paginar. */
-    Flux<Product> findAll();
-    /** Todos los productos de la sucursal, ordenados por nombre. */
-    Flux<Product> findByBranchId(UUID branchId);
     /** Una página de los productos de la sucursal ordenados por nombre. {@code page} empieza en 0. */
     Flux<Product> findByBranchId(UUID branchId, int page, int size);
-    /** {@code true} si la sucursal tiene al menos un producto. */
-    Mono<Boolean> existsByBranchId(UUID branchId);
-    /** Todos los productos de la sucursal, del que tiene más stock al que tiene menos (empate: por nombre). */
-    Flux<Product> findByBranchIdOrderByStockDesc(UUID branchId);
+
+    /**
+     * El producto con más stock de cada sucursal de {@code branchIds} (empate: el primero por nombre). Una
+     * sucursal sin productos no emite fila, y las filas salen sin un orden garantizado.
+     */
+    Flux<TopProductRow> findTopProductPerBranch(Collection<UUID> branchIds);
     /** Emite vacío si no existe. */
     Mono<Product> findById(UUID id);
-    /** Emite {@code true} si borró el producto, {@code false} si no existía. */
-    Mono<Boolean> delete(UUID id);
+    /**
+     * Cambia solo {@code name} y devuelve el producto ya actualizado; vacío si no existe. Emite
+     * {@code ProductAlreadyExistsException} si otro producto de la misma sucursal ya tiene ese nombre.
+     */
+    Mono<Product> updateName(UUID id, String name);
+
+    /** Cambia solo {@code stock} y devuelve el producto ya actualizado; vacío si no existe. */
+    Mono<Product> updateStock(UUID id, int stock);
+
+    /** Borra el producto y lo devuelve; vacío si no existe. */
+    Mono<Product> deleteById(UUID id);
 }

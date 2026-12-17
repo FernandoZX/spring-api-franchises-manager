@@ -11,9 +11,9 @@ public class BranchPersistenceMapper implements PersistenceMapper<Branch, Branch
     @Override
     public BranchDocument toDocument(Branch branch) {
         return BranchDocument.builder()
-                .id(branch.getId())
-                .franchiseId(branch.getFranchiseId())
-                .name(branch.getName())
+                .id(branch.id())
+                .franchiseId(branch.franchiseId())
+                .name(branch.name())
                 .build();
     }
 

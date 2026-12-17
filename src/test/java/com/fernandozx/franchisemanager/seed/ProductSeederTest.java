@@ -1,8 +1,8 @@
 package com.fernandozx.franchisemanager.seed;
 
-import com.fernandozx.franchisemanager.application.port.in.branch.ListBranchUseCase;
-import com.fernandozx.franchisemanager.application.port.in.franchise.ListFranchiseUseCase;
-import com.fernandozx.franchisemanager.application.port.in.product.CreateProductUseCase;
+import com.fernandozx.franchisemanager.application.port.in.branch.BranchUseCase;
+import com.fernandozx.franchisemanager.application.port.in.franchise.FranchiseUseCase;
+import com.fernandozx.franchisemanager.application.port.in.product.ProductUseCase;
 import com.fernandozx.franchisemanager.domain.exception.ProductAlreadyExistsException;
 import com.fernandozx.franchisemanager.domain.model.Branch;
 import com.fernandozx.franchisemanager.domain.model.Franchise;
@@ -32,11 +32,11 @@ class ProductSeederTest {
     private static final String FRANCHISE = "Burger Planet";
 
     @Mock
-    private ListFranchiseUseCase listFranchiseUseCase;
+    private FranchiseUseCase franchiseUseCase;
     @Mock
-    private ListBranchUseCase listBranchUseCase;
+    private BranchUseCase branchUseCase;
     @Mock
-    private CreateProductUseCase createProductUseCase;
+    private ProductUseCase productUseCase;
 
     @InjectMocks
     private ProductSeeder seeder;
@@ -45,35 +45,35 @@ class ProductSeederTest {
     private final UUID branchId = UUID.randomUUID();
 
     private void franchiseWithBranch(String franchiseName, String branchName) {
-        when(listFranchiseUseCase.getAllFranchises())
+        when(franchiseUseCase.getAllFranchises())
                 .thenReturn(Flux.just(Franchise.builder().id(franchiseId).name(franchiseName).build()));
-        when(listBranchUseCase.getBranchesByFranchise(franchiseId))
+        when(branchUseCase.getBranchesByFranchise(franchiseId))
                 .thenReturn(Flux.just(Branch.builder().id(branchId).franchiseId(franchiseId).name(branchName).build()));
     }
 
     @Test
     void seed_createsTheFranchiseCatalogInTheBranch() {
         franchiseWithBranch(FRANCHISE, SeedData.BRANCH_NAMES.get(0));
-        when(createProductUseCase.createProduct(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(productUseCase.createProduct(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
 
         StepVerifier.create(seeder.seed())
                 .expectNext(3L)
                 .verifyComplete();
 
         ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
-        verify(createProductUseCase, times(3)).createProduct(captor.capture());
+        verify(productUseCase, times(3)).createProduct(captor.capture());
         assertThat(captor.getAllValues())
-                .extracting(Product::getName)
+                .extracting(Product::name)
                 .containsExactlyElementsOf(SeedData.PRODUCTS_BY_FRANCHISE.get(FRANCHISE));
         assertThat(captor.getAllValues())
-                .extracting(Product::getBranchId)
+                .extracting(Product::branchId)
                 .containsOnly(branchId);
     }
 
     @Test
     void seed_usesTheDeterministicStockOfEachProduct() {
         franchiseWithBranch(FRANCHISE, SeedData.BRANCH_NAMES.get(1));
-        when(createProductUseCase.createProduct(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(productUseCase.createProduct(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
 
         StepVerifier.create(seeder.seed())
                 .expectNext(3L)
@@ -81,9 +81,9 @@ class ProductSeederTest {
 
         int franchiseIndex = FranchiseSeeder.FRANCHISE_NAMES.indexOf(FRANCHISE);
         ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
-        verify(createProductUseCase, times(3)).createProduct(captor.capture());
+        verify(productUseCase, times(3)).createProduct(captor.capture());
         assertThat(captor.getAllValues())
-                .extracting(Product::getStock)
+                .extracting(Product::stock)
                 .containsExactly(
                         SeedData.stockFor(franchiseIndex, 1, 0),
                         SeedData.stockFor(franchiseIndex, 1, 1),
@@ -93,7 +93,7 @@ class ProductSeederTest {
     @Test
     void seed_isIdempotentWhenProductsAlreadyExist() {
         franchiseWithBranch(FRANCHISE, SeedData.BRANCH_NAMES.get(0));
-        when(createProductUseCase.createProduct(any()))
+        when(productUseCase.createProduct(any()))
                 .thenReturn(Mono.error(new ProductAlreadyExistsException("exists")));
 
         StepVerifier.create(seeder.seed())
@@ -109,25 +109,25 @@ class ProductSeederTest {
                 .expectNext(0L)
                 .verifyComplete();
 
-        verify(createProductUseCase, never()).createProduct(any());
+        verify(productUseCase, never()).createProduct(any());
     }
 
     @Test
     void seed_ignoresFranchisesThatAreNotSeedData() {
-        when(listFranchiseUseCase.getAllFranchises())
+        when(franchiseUseCase.getAllFranchises())
                 .thenReturn(Flux.just(Franchise.builder().id(franchiseId).name("Franquicia Propia").build()));
 
         StepVerifier.create(seeder.seed())
                 .expectNext(0L)
                 .verifyComplete();
 
-        verify(createProductUseCase, never()).createProduct(any());
+        verify(productUseCase, never()).createProduct(any());
     }
 
     @Test
     void seed_propagatesUnexpectedErrors() {
         franchiseWithBranch(FRANCHISE, SeedData.BRANCH_NAMES.get(0));
-        when(createProductUseCase.createProduct(any()))
+        when(productUseCase.createProduct(any()))
                 .thenReturn(Mono.error(new IllegalStateException("Mongo down")));
 
         StepVerifier.create(seeder.seed())
